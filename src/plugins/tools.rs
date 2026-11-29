@@ -324,7 +324,7 @@ pub const RSBUILD: Tool = Tool {
 
 pub const WRANGLER: Tool = Tool {
     name: "wrangler",
-    configs: &["wrangler.json", "wrangler.jsonc"],
+    configs: &["wrangler.json", "wrangler.jsonc", "wrangler.toml"],
     entry_keys: &["main"],
     ..BASE
 };
@@ -540,6 +540,20 @@ fn named(value: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// The top-level `key = value` pairs of a TOML source, before its first `[table]`, as strings.
+fn toml(source: &str) -> Value {
+    let pairs = source
+        .lines()
+        .map(|line| line.split(" #").next().unwrap_or_default().trim())
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| {
+            let value = value.trim().trim_matches(['"', '\'']).to_string();
+            (key.trim().to_string(), Value::String(value))
+        });
+    Value::Object(pairs.collect())
+}
+
 /// The values the lines of a YAML source give `keys`, at any depth (`run: eslint .`), unquoted.
 fn line_values(source: &str, keys: &[&str]) -> Vec<String> {
     source
@@ -632,6 +646,9 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
         return contribution.read(root, name);
     }
     let source = std::fs::read_to_string(root.join(name)).ok()?;
+    if name.ends_with(".toml") {
+        return Some(toml(&source));
+    }
     let json = crate::workspaces::without_comments(&source);
     Some(serde_json::from_str(&json).unwrap_or_else(|_| super::mocha::yaml(&source)))
 }
@@ -642,6 +659,18 @@ mod tests {
     use super::super::testing::*;
     use super::{expand, key, line_values};
     use serde_json::json;
+
+    #[test]
+    fn a_toml_configuration_gives_its_top_level_keys() {
+        let dir = project(&[(
+            "wrangler.toml",
+            "# the worker\nname = \"api\"\nmain = 'src/worker.ts' # entry\ncompat = 1\n\n\
+             [env.staging]\nmain = \"src/other.ts\"\n",
+        )]);
+        let found = setup(dir.path(), &declared(&["wrangler"]), &json!({}));
+        assert_eq!(found.production, strings(&["src/worker.ts"]));
+        assert!(found.packages.contains("wrangler"));
+    }
 
     #[test]
     fn line_keys_take_each_command_at_any_depth_unquoted() {

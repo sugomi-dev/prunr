@@ -30,6 +30,9 @@ pub struct Tool {
     pub command_keys: &'static [&'static str],
     /// Files of commands it runs, one per line (husky's hooks).
     pub command_files: &'static [&'static str],
+    /// Keys of a YAML configuration, at any depth, whose value on the same line is a command it
+    /// runs (lefthook's `run`).
+    pub line_keys: &'static [&'static str],
 }
 
 /// A tool with nothing: each tool fills what it has.
@@ -42,6 +45,7 @@ const BASE: Tool = Tool {
     entry_keys: &[],
     command_keys: &[],
     command_files: &[],
+    line_keys: &[],
 };
 
 /// A key of a configuration whose values are package names, maybe in the tool's shorthand.
@@ -291,6 +295,131 @@ pub const WEBPACK: Tool = Tool {
     ..BASE
 };
 
+pub const RSPACK: Tool = Tool {
+    name: "@rspack/cli",
+    configs: &[
+        "rspack.config.js",
+        "rspack.config.cjs",
+        "rspack.config.mjs",
+        "rspack.config.ts",
+        "rspack.config.cts",
+        "rspack.config.mts",
+    ],
+    ..WEBPACK
+};
+
+pub const RSBUILD: Tool = Tool {
+    name: "@rsbuild/core",
+    configs: &[
+        "rsbuild.config.js",
+        "rsbuild.config.cjs",
+        "rsbuild.config.mjs",
+        "rsbuild.config.ts",
+        "rsbuild.config.cts",
+        "rsbuild.config.mts",
+    ],
+    entry_keys: &["entry"],
+    ..BASE
+};
+
+pub const WRANGLER: Tool = Tool {
+    name: "wrangler",
+    configs: &["wrangler.json", "wrangler.jsonc"],
+    entry_keys: &["main"],
+    ..BASE
+};
+
+pub const BIOME: Tool = Tool {
+    name: "@biomejs/biome",
+    configs: &["biome.json", "biome.jsonc"],
+    keys: &[key("extends", "", "")],
+    ..BASE
+};
+
+pub const OXLINT: Tool = Tool {
+    name: "oxlint",
+    configs: &[".oxlintrc.json", "oxlint.config.ts"],
+    ..BASE
+};
+
+pub const STRYKER: Tool = Tool {
+    name: "@stryker-mutator/core",
+    configs: &[
+        "stryker.config.json",
+        "stryker.config.js",
+        "stryker.config.cjs",
+        "stryker.config.mjs",
+        "stryker.conf.json",
+        "stryker.conf.js",
+        "stryker.conf.cjs",
+        "stryker.conf.mjs",
+        ".stryker.conf.json",
+        ".stryker.conf.js",
+    ],
+    keys: &[key("plugins", "", "")],
+    ..BASE
+};
+
+pub const C8: Tool = Tool {
+    name: "c8",
+    configs: &[".c8rc", ".c8rc.json"],
+    manifest_key: "c8",
+    ..BASE
+};
+
+pub const TYPEDOC: Tool = Tool {
+    name: "typedoc",
+    configs: &[
+        "typedoc.json",
+        "typedoc.jsonc",
+        "typedoc.config.js",
+        "typedoc.config.cjs",
+        "typedoc.config.mjs",
+    ],
+    manifest_key: "typedocOptions",
+    keys: &[key("plugin", "", "")],
+    entry_keys: &["entryPoints"],
+    ..BASE
+};
+
+pub const CHANGESETS: Tool = Tool {
+    name: "@changesets/cli",
+    configs: &[".changeset/config.json"],
+    keys: &[key("changelog", "", "")],
+    ..BASE
+};
+
+pub const SEMANTIC_RELEASE: Tool = Tool {
+    name: "semantic-release",
+    configs: &[
+        ".releaserc",
+        ".releaserc.json",
+        ".releaserc.yaml",
+        ".releaserc.yml",
+        ".releaserc.js",
+        ".releaserc.cjs",
+        ".releaserc.mjs",
+        "release.config.js",
+        "release.config.cjs",
+        "release.config.mjs",
+    ],
+    manifest_key: "release",
+    keys: &[key("plugins", "", ""), key("extends", "", "")],
+    ..BASE
+};
+
+pub const LEFTHOOK: Tool = Tool {
+    name: "lefthook",
+    configs: &[
+        "lefthook.yml",
+        "lefthook.yaml",
+        ".lefthook.yml",
+        ".lefthook.yaml",
+    ],
+    line_keys: &["run"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -326,6 +455,10 @@ impl Plugin for Tool {
                 !line.is_empty() && !line.starts_with('#') && !line.starts_with(". ")
             });
             contribution.scripts.extend(commands.map(str::to_string));
+        }
+        for name in self.configs.iter().filter(|_| !self.line_keys.is_empty()) {
+            let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
+            contribution.scripts.extend(line_values(&source, self.line_keys));
         }
         let mut configs = vec![context.manifest[self.manifest_key].clone()];
         for name in self.configs {
@@ -402,6 +535,17 @@ fn named(value: &Value) -> Vec<&str> {
             Value::Object(object) => object.get("name")?.as_str(),
             item => names(item).first().copied(),
         })
+        .collect()
+}
+
+/// The values the lines of a YAML source give `keys`, at any depth (`run: eslint .`), unquoted.
+fn line_values(source: &str, keys: &[&str]) -> Vec<String> {
+    source
+        .lines()
+        .filter_map(|line| line.trim().split_once(':'))
+        .filter(|(key, _)| keys.contains(key))
+        .map(|(_, value)| value.trim().trim_matches(['"', '\'']).to_string())
+        .filter(|value| !value.is_empty())
         .collect()
 }
 
@@ -494,8 +638,15 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
 mod tests {
     use super::super::Context;
     use super::super::testing::*;
-    use super::{expand, key};
+    use super::{expand, key, line_values};
     use serde_json::json;
+
+    #[test]
+    fn line_keys_take_each_command_at_any_depth_unquoted() {
+        let source = "pre-commit:\n  commands:\n    lint:\n      run: eslint .\n    \
+                      types:\n      run: \"tsc --noEmit\"\n      runner:\npre-push:\n  run:\n";
+        assert_eq!(line_values(source, &["run"]), ["eslint .", "tsc --noEmit"]);
+    }
 
     #[test]
     fn hooks_commands_entries_tests_and_named_objects_are_read() {

@@ -254,6 +254,17 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TSUP,
     &tools::ROLLUP,
     &tools::WEBPACK,
+    &tools::RSPACK,
+    &tools::RSBUILD,
+    &tools::WRANGLER,
+    &tools::BIOME,
+    &tools::OXLINT,
+    &tools::STRYKER,
+    &tools::C8,
+    &tools::TYPEDOC,
+    &tools::CHANGESETS,
+    &tools::SEMANTIC_RELEASE,
+    &tools::LEFTHOOK,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -525,7 +536,18 @@ mod tests {
                 "prisma",
                 "tsup",
                 "rollup",
-                "webpack"
+                "webpack",
+                "@rspack/cli",
+                "@rsbuild/core",
+                "wrangler",
+                "@biomejs/biome",
+                "oxlint",
+                "@stryker-mutator/core",
+                "c8",
+                "typedoc",
+                "@changesets/cli",
+                "semantic-release",
+                "lefthook"
             ]
         );
     }

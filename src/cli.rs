@@ -12,7 +12,8 @@ use crate::project::{FileId, Project};
 use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
-     | --markdown] [--production] [--since <ref>] | prunr fix [--dry-run] \
+     | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] \
+     | prunr fix [--dry-run] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema \
      | prunr --version";
 
@@ -27,8 +28,48 @@ enum Format {
     Markdown,
 }
 
+/// The kinds of findings a command reports: `--include` (all when none) minus `--exclude`, both
+/// comma-separated lists.
+#[derive(Default)]
+struct Kinds<'a> {
+    include: Vec<&'a str>,
+    exclude: Vec<&'a str>,
+}
+
+impl<'a> Kinds<'a> {
+    /// Reads `--include` or `--exclude` and its value; `None` for any other argument, or when
+    /// the value is missing.
+    fn read(&mut self, arg: &str, args: &mut std::slice::Iter<&'a str>) -> Option<()> {
+        let list = match arg {
+            "--include" => &mut self.include,
+            "--exclude" => &mut self.exclude,
+            _ => return None,
+        };
+        list.extend(args.next()?.split(',').filter(|kind| !kind.is_empty()));
+        Some(())
+    }
+
+    /// An error for the first kind that is not one.
+    fn validate(&self) -> Result<(), String> {
+        match self
+            .include
+            .iter()
+            .chain(&self.exclude)
+            .find(|k| !crate::checks::is_kind(k))
+        {
+            Some(kind) => Err(format!("unknown kind of finding `{kind}`")),
+            None => Ok(()),
+        }
+    }
+
+    fn picks(&self, kind: &str) -> bool {
+        (self.include.is_empty() || self.include.contains(&kind)) && !self.exclude.contains(&kind)
+    }
+}
+
 struct CheckOptions<'a> {
     format: Format,
+    kinds: Kinds<'a>,
     /// Only report what goes to production (`--production`).
     production: bool,
     /// Only report findings that this git commit does not have.
@@ -39,6 +80,7 @@ struct CheckOptions<'a> {
 fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
     let mut options = CheckOptions {
         format: Format::Human,
+        kinds: Kinds::default(),
         production: false,
         since: None,
     };
@@ -58,7 +100,10 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
                 options.since = Some(args.next()?);
                 continue;
             }
-            _ => return None,
+            arg => {
+                options.kinds.read(arg, &mut args)?;
+                continue;
+            }
         };
         if options.format != Format::Human {
             return None;
@@ -76,8 +121,9 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
         ["check", rest @ ..] if let Some(options) = check_options(rest) => {
             check_command(root, &options, out)
         }
-        ["fix"] => fix_command(root, false, out),
-        ["fix", "--dry-run"] => fix_command(root, true, out),
+        ["fix", rest @ ..] if let Some((dry_run, kinds)) = fix_options(rest) => {
+            fix_command(root, dry_run, &kinds, out)
+        }
         ["baseline"] => baseline_command(root, out),
         ["why", target] => why_command(root, target, out),
         ["init"] => crate::init::init(root).map(|created| {
@@ -111,7 +157,46 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
     })
 }
 
+/// The options of `prunr fix`: whether it is a dry run, and the kinds it fixes.
+fn fix_options<'a>(args: &[&'a str]) -> Option<(bool, Kinds<'a>)> {
+    let (mut dry_run, mut kinds) = (false, Kinds::default());
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match *arg {
+            "--dry-run" => dry_run = true,
+            arg => kinds.read(arg, &mut args)?,
+        }
+    }
+    Some((dry_run, kinds))
+}
+
+/// Whether a finding is reported: its kind is picked and not turned `off` in the rules, and
+/// it is not only about files the `ignore` of `prunr.json` matches.
+fn reported<'a>(
+    config: &'a Config,
+    kinds: &'a Kinds,
+    ignored: BTreeSet<crate::project::FileId>,
+) -> impl Fn(&Finding) -> bool + 'a {
+    move |finding| {
+        let kind = finding.kind();
+        let files = finding.files();
+        kinds.picks(kind)
+            && config.rules.get(kind) != Some(&crate::config::Severity::Off)
+            && (files.is_empty() || !files.iter().all(|file| ignored.contains(*file)))
+    }
+}
+
+/// Whether the findings fail the check: a stale baseline entry, or an error under the rules.
+fn fails(diff: &baseline::Diff, config: &Config) -> bool {
+    !diff.stale.is_empty()
+        || diff
+            .fresh
+            .iter()
+            .any(|f| !f.is_warning_under(&config.rules))
+}
+
 fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
+    options.kinds.validate()?;
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, production, tests) = graph(root, &config)?;
     let mut findings = check(&project, &production, &tests);
@@ -119,6 +204,9 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         Some(path) => baseline::read(&root.join(path))?,
         None => Vec::new(),
     };
+    let keep = reported(&config, &options.kinds, project.matching(&config.ignore)?);
+    findings.retain(&keep);
+    known.retain(&keep);
     if options.production {
         let keep = crate::checks::in_production(&project, &production);
         findings.retain(&keep);
@@ -129,23 +217,29 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         let before = findings_at(root, base, &config)?;
         diff.fresh.retain(|finding| !before.contains(finding));
     }
+    let (fresh, stale, rules) = (&diff.fresh, &diff.stale, &config.rules);
     let text = match options.format {
-        Format::Human => report::human(&diff.fresh, &diff.stale),
-        Format::Json => report::json(&diff.fresh, &diff.stale),
-        Format::Github => report::github(&diff.fresh, &diff.stale, &project),
-        Format::Sarif => report::sarif(&diff.fresh, &diff.stale, &project),
-        Format::CodeClimate => report::codeclimate(&diff.fresh, &diff.stale, &project),
-        Format::Markdown => report::markdown(&diff.fresh, &diff.stale, &project),
+        Format::Human => report::human(fresh, stale, rules),
+        Format::Json => report::json(fresh, stale),
+        Format::Github => report::github(fresh, stale, &project, rules),
+        Format::Sarif => report::sarif(fresh, stale, &project, rules),
+        Format::CodeClimate => report::codeclimate(fresh, stale, &project, rules),
+        Format::Markdown => report::markdown(fresh, stale, &project, rules),
     };
     let _ = out.write_all(text.as_bytes());
-    let failed = !diff.stale.is_empty() || diff.fresh.iter().any(|f| !f.is_warning());
-    Ok(u8::from(failed))
+    Ok(u8::from(fails(&diff, &config)))
 }
 
 /// How many rounds `prunr fix` makes at most: removing code can leave more code unused.
 const FIX_ROUNDS: usize = 10;
 
-fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, String> {
+fn fix_command(
+    root: &Path,
+    dry_run: bool,
+    kinds: &Kinds,
+    out: &mut impl Write,
+) -> Result<u8, String> {
+    kinds.validate()?;
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let known = match &config.baseline {
         Some(path) => baseline::read(&root.join(path))?,
@@ -154,7 +248,8 @@ fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, S
     let verb = if dry_run { "would fix" } else { "fixed" };
     let mut fixed_any = false;
     for _ in 0..FIX_ROUNDS {
-        let (project, findings) = analyze(root, &config)?;
+        let (project, mut findings) = analyze(root, &config)?;
+        findings.retain(reported(&config, kinds, project.matching(&config.ignore)?));
         let fresh = baseline::diff(findings, &known).fresh;
         let plan = crate::fix::plan(&project, &fresh);
         if plan.fixed.is_empty() {
@@ -183,11 +278,16 @@ fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, S
     if fixed_any {
         let _ = writeln!(out);
     }
-    let (_, findings) = analyze(root, &config)?;
-    let diff = baseline::diff(findings, &known);
-    let _ = out.write_all(report::human(&diff.fresh, &diff.stale).as_bytes());
-    let failed = !diff.stale.is_empty() || diff.fresh.iter().any(|f| !f.is_warning());
-    Ok(u8::from(failed))
+    let (project, mut findings) = analyze(root, &config)?;
+    let keep = reported(&config, kinds, project.matching(&config.ignore)?);
+    findings.retain(&keep);
+    let diff = baseline::diff(
+        findings,
+        &known.into_iter().filter(&keep).collect::<Vec<_>>(),
+    );
+    let text = report::human(&diff.fresh, &diff.stale, &config.rules);
+    let _ = out.write_all(text.as_bytes());
+    Ok(u8::from(fails(&diff, &config)))
 }
 
 /// The result of changing the file at `path`, with the path in the error.

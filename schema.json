@@ -26,6 +26,21 @@
       },
       "default": {}
     },
+    "ignore": {
+      "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "rules": {
+      "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Severity"
+      }
+    },
     "baseline": {
       "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file.",
       "type": [
@@ -78,6 +93,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "Severity": {
+      "description": "How a kind of finding is reported.",
+      "oneOf": [
+        {
+          "description": "Reported, and fails the check.",
+          "type": "string",
+          "const": "error"
+        },
+        {
+          "description": "Reported, without failing the check.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Not reported.",
+          "type": "string",
+          "const": "off"
+        }
+      ]
     }
   }
 }

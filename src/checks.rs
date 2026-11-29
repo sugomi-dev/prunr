@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::{Rules, Severity};
 use crate::facts::{Ignore, ReexportKind, Use};
 use crate::project::{FileId, Project, as_commonjs};
 
@@ -91,12 +92,86 @@ pub enum Finding {
     UnparsedFile { file: FileId, message: String },
 }
 
+/// Every kind of finding, as reports and the `rules` of `prunr.json` name them.
+pub const KINDS: &[&str] = &[
+    "unused-file",
+    "unused-export",
+    "unused-enum-member",
+    "unused-class-member",
+    "duplicate-export",
+    "unused-import",
+    "unused-ignore",
+    "unused-dependency",
+    "misplaced-dependency",
+    "missing-binary",
+    "missing-dependency",
+    "circular-import",
+    "unresolved-require",
+    "unparsed-file",
+];
+
+/// Whether `kind` names a kind of finding.
+pub fn is_kind(kind: &str) -> bool {
+    KINDS.contains(&kind)
+}
+
 impl Finding {
+    /// Whether the finding is a warning by itself: one that does not fail the check.
     pub fn is_warning(&self) -> bool {
         matches!(
             self,
             Self::UnresolvedRequire { .. } | Self::UnparsedFile { .. }
         )
+    }
+
+    /// Whether the finding is a warning under the `rules` of `prunr.json`.
+    pub fn is_warning_under(&self, rules: &Rules) -> bool {
+        match rules.get(self.kind()) {
+            Some(Severity::Warn) => true,
+            Some(Severity::Error) => false,
+            _ => self.is_warning(),
+        }
+    }
+
+    /// The kind of the finding, as `KINDS` names it.
+    pub fn kind(&self) -> &'static str {
+        let index = match self {
+            Self::UnusedFile { .. } => 0,
+            Self::UnusedExport { .. } => 1,
+            Self::UnusedEnumMember { .. } => 2,
+            Self::UnusedClassMember { .. } => 3,
+            Self::DuplicateExport { .. } => 4,
+            Self::UnusedImport { .. } => 5,
+            Self::UnusedIgnore { .. } => 6,
+            Self::UnusedDependency { .. } => 7,
+            Self::MisplacedDependency { .. } => 8,
+            Self::MissingBinary { .. } => 9,
+            Self::MissingDependency { .. } => 10,
+            Self::CircularImport { .. } => 11,
+            Self::UnresolvedRequire { .. } => 12,
+            Self::UnparsedFile { .. } => 13,
+        };
+        KINDS[index]
+    }
+
+    /// The files the finding is about: none for a dependency, every file of a cycle.
+    pub fn files(&self) -> Vec<&FileId> {
+        match self {
+            Self::CircularImport { cycle } => cycle.iter().collect(),
+            Self::UnusedFile { file, .. }
+            | Self::UnusedExport { file, .. }
+            | Self::UnusedEnumMember { file, .. }
+            | Self::UnusedClassMember { file, .. }
+            | Self::DuplicateExport { file, .. }
+            | Self::UnusedImport { file, .. }
+            | Self::UnusedIgnore { file, .. }
+            | Self::MissingDependency { file, .. }
+            | Self::UnresolvedRequire { file, .. }
+            | Self::UnparsedFile { file, .. } => vec![file],
+            Self::UnusedDependency { .. }
+            | Self::MisplacedDependency { .. }
+            | Self::MissingBinary { .. } => vec![],
+        }
     }
 }
 
@@ -734,5 +809,109 @@ impl<'p> Tarjan<'p> {
             }
             self.components.push(component);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every_kind() -> Vec<Finding> {
+        let file = || "a.js".to_string();
+        let symbol = || "x".to_string();
+        let package = || "p".to_string();
+        vec![
+            Finding::UnusedFile {
+                file: file(),
+                test_only: false,
+            },
+            Finding::UnusedExport {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::UnusedEnumMember {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::UnusedClassMember {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::DuplicateExport {
+                file: file(),
+                exports: vec![],
+            },
+            Finding::UnusedImport {
+                file: file(),
+                name: symbol(),
+                specifier: package(),
+            },
+            Finding::UnusedIgnore {
+                file: file(),
+                line: 1,
+            },
+            Finding::UnusedDependency {
+                package: package(),
+                workspace: None,
+            },
+            Finding::MisplacedDependency {
+                package: package(),
+                workspace: None,
+            },
+            Finding::MissingBinary {
+                script: symbol(),
+                binary: symbol(),
+                package: package(),
+                workspace: None,
+            },
+            Finding::MissingDependency {
+                file: file(),
+                package: package(),
+            },
+            Finding::CircularImport {
+                cycle: vec![file(), "b.js".into(), file()],
+            },
+            Finding::UnresolvedRequire {
+                file: file(),
+                specifier: symbol(),
+            },
+            Finding::UnparsedFile {
+                file: file(),
+                message: symbol(),
+            },
+        ]
+    }
+
+    #[test]
+    fn each_finding_has_its_own_kind_in_order() {
+        let kinds: Vec<&str> = every_kind().iter().map(Finding::kind).collect();
+        assert_eq!(kinds, KINDS);
+        assert!(is_kind("circular-import"));
+        assert!(!is_kind("stale-baseline"));
+    }
+
+    #[test]
+    fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
+        let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
+        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 3, 1, 1]);
+    }
+
+    #[test]
+    fn rules_make_a_kind_a_warning_or_an_error() {
+        let findings = every_kind();
+        let (cycle, unparsed) = (&findings[11], &findings[13]);
+        let none = Rules::new();
+        assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
+        let rules: Rules = [
+            ("circular-import".to_string(), Severity::Warn),
+            ("unparsed-file".to_string(), Severity::Error),
+        ]
+        .into();
+        assert!(cycle.is_warning_under(&rules) && !unparsed.is_warning_under(&rules));
+        let off: Rules = [("circular-import".to_string(), Severity::Off)].into();
+        assert!(!cycle.is_warning_under(&off));
     }
 }

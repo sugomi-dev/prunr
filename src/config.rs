@@ -27,6 +27,14 @@ pub struct Config {
     /// each one is turned on by the package it is named after.
     #[serde(default)]
     pub plugins: std::collections::BTreeMap<String, bool>,
+    /// Files whose findings are never reported, as paths or globs (generated code, vendored
+    /// files). They are still part of the graph: what they use stays used.
+    #[serde(default)]
+    pub ignore: Vec<String>,
+    /// The severity of each kind of finding (`unused-export`, `circular-import`...): `error`
+    /// fails the check, `warn` is reported without failing it, and `off` is not reported.
+    #[serde(default)]
+    pub rules: Rules,
     /// The baseline file, relative to the root: findings the project already had. They do not
     /// fail the check, and `prunr baseline` rewrites the file.
     pub baseline: Option<String>,
@@ -42,6 +50,21 @@ pub struct Entries {
     /// Vitest find their own test files; list here what they do not (helpers, mocks).
     #[serde(default)]
     pub test: Vec<String>,
+}
+
+/// The severity of each kind of finding the configuration sets; the others keep their own.
+pub type Rules = std::collections::BTreeMap<String, Severity>;
+
+/// How a kind of finding is reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    /// Reported, and fails the check.
+    Error,
+    /// Reported, without failing the check.
+    Warn,
+    /// Not reported.
+    Off,
 }
 
 /// How the dependency checks treat packages.
@@ -95,6 +118,15 @@ impl Config {
             .find(|name| !known.contains(&name.as_str()))
         {
             return Err(ConfigError::Invalid(format!("unknown plugin `{name}`")));
+        }
+        if let Some(kind) = config
+            .rules
+            .keys()
+            .find(|kind| !crate::checks::is_kind(kind))
+        {
+            return Err(ConfigError::Invalid(format!(
+                "unknown kind of finding `{kind}`"
+            )));
         }
         Ok(config)
     }
@@ -162,6 +194,36 @@ mod tests {
             Config::load(dir.path()).unwrap_err().to_string(),
             "invalid prunr.json: unknown plugin `jets`"
         );
+    }
+
+    #[test]
+    fn rules_set_the_severity_of_a_kind_of_finding() {
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "rules": { "unused-file": "off", "circular-import": "warn", "unparsed-file": "error" } }"#,
+        );
+        let rules = Config::load(dir.path()).unwrap().rules;
+        assert_eq!(rules["unused-file"], Severity::Off);
+        assert_eq!(rules["circular-import"], Severity::Warn);
+        assert_eq!(rules["unparsed-file"], Severity::Error);
+        let dir =
+            project(r#"{ "entries": { "production": [] }, "rules": { "unused-files": "off" } }"#);
+        assert_eq!(
+            Config::load(dir.path()).unwrap_err().to_string(),
+            "invalid prunr.json: unknown kind of finding `unused-files`"
+        );
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "rules": { "unused-file": "warning" } }"#,
+        );
+        let error = Config::load(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("unknown variant `warning`"), "{error}");
+    }
+
+    #[test]
+    fn files_to_ignore_are_optional_globs() {
+        let dir = project(r#"{ "entries": { "production": [] } }"#);
+        assert!(Config::load(dir.path()).unwrap().ignore.is_empty());
+        let dir = project(r#"{ "entries": { "production": [] }, "ignore": ["src/gen/**"] }"#);
+        assert_eq!(Config::load(dir.path()).unwrap().ignore, ["src/gen/**"]);
     }
 
     #[test]

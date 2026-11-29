@@ -1120,6 +1120,15 @@ impl Project {
         Ok(entries)
     }
 
+    /// The files any of the paths or globs match, none of them required to match.
+    pub fn matching(&self, patterns: &[String]) -> Result<BTreeSet<FileId>, String> {
+        let mut files = BTreeSet::new();
+        for pattern in patterns {
+            files.extend(self.entry(pattern)?);
+        }
+        Ok(files)
+    }
+
     fn entry(&self, pattern: &str) -> Result<Vec<FileId>, String> {
         if !pattern.contains(['*', '?', '[', '{']) {
             let id = dunce::canonicalize(self.root.join(pattern))

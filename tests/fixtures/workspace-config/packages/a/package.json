@@ -1,0 +1,1 @@
+{ "name": "a", "private": true, "dependencies": { "left-pad": "1", "chalk": "5" } }

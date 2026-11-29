@@ -171,6 +171,28 @@ fn production_code_that_imports_an_optional_peer_dependency_is_warned() {
 }
 
 #[test]
+fn a_workspace_has_its_own_entries_ignored_files_and_ignored_dependencies() {
+    let run = check("workspace-config");
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/a/src/dead.js\n\
+         unused-dependency     chalk (packages/a)\n\
+         unused-dependency     left-pad (packages/b)\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+    let dir = copy_tree("workspace-config");
+    std::fs::write(
+        dir.path().join("prunr.json"),
+        r#"{ "entries": { "production": [] }, "workspaces": { "packages/c": {} } }"#,
+    )
+    .unwrap();
+    let run = run_in(dir.path(), &["check"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: unknown workspace `packages/c` in prunr.json\n");
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);

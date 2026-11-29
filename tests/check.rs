@@ -546,17 +546,20 @@ fn init_translates_a_knip_config_and_says_what_it_left_out() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("knip.json"),
-        r#"{ "entry": ["index.js"], "ignore": ["dist/**"] }"#,
+        r#"{ "entry": ["index.js"], "ignore": ["gen/**"], "project": ["**"] }"#,
     )
     .unwrap();
     std::fs::write(dir.path().join("index.js"), "").unwrap();
+    std::fs::create_dir(dir.path().join("gen")).unwrap();
+    std::fs::write(dir.path().join("gen/stub.js"), "").unwrap();
     let run = run_in(dir.path(), &["init"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert_eq!(
         run.stdout,
         "created prunr.json from knip.json\n\
-         not translated (no equivalent in prunr): ignore\n"
+         not translated (no equivalent in prunr): project\n"
     );
+    assert_eq!(run_in(dir.path(), &["check"]).stdout, "No findings.\n");
 }
 
 #[test]

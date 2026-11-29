@@ -33,6 +33,8 @@ pub struct Project {
     pub production_files: BTreeSet<FileId>,
     /// How many files were parsed.
     pub parsed: usize,
+    /// The entries of the pnpm catalogs no `package.json` of the repository takes.
+    pub unused_catalog: Vec<crate::catalog::Entry>,
 }
 
 /// One package of the repository and what it declares and uses outside its files.
@@ -1070,9 +1072,11 @@ impl Project {
             &mut files, &configs, &resolver, &root, &dirs, &paths,
         ));
         let nested_declared = nested_manifests(&root, &dirs);
+        let unused_catalog = crate::catalog::unused(&root, &dirs);
         let mut root_entries = package_entries(&resolver, &root, "", &manifests[0], &paths);
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
+            unused_catalog,
             vendored: vendored(&root),
             nested_declared,
             root_entries,

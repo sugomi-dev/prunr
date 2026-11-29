@@ -114,6 +114,10 @@ const RULES: &[(&str, &str)] = &[
         "missing-binary",
         "A script runs a binary of a package package.json does not declare.",
     ),
+    (
+        "unused-catalog-entry",
+        "A catalog of pnpm-workspace.yaml names a package no package.json takes.",
+    ),
     ("circular-import", "There is an import cycle."),
     ("unresolved-require", "A require prunr cannot follow."),
     ("unparsed-file", "A file the graph reaches does not parse."),
@@ -307,6 +311,14 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
                 .min();
             (file.clone(), line)
         }
+        Finding::UnusedCatalogEntry { package, catalog } => {
+            let entry = project
+                .unused_catalog
+                .iter()
+                .find(|entry| &entry.package == package && &entry.catalog == catalog);
+            let line = entry.map(|entry| entry.line);
+            (crate::catalog::FILE_NAME.to_string(), line)
+        }
         Finding::CircularImport { cycle } => {
             let lines = &project.files[&cycle[0]].edge_lines;
             (cycle[0].clone(), lines.get(&cycle[1]).copied())
@@ -427,6 +439,13 @@ fn describe(finding: &Finding) -> (&'static str, String) {
                 "{script}: {binary}, from {package}, which {} does not declare",
                 manifest_path(workspace)
             ),
+        ),
+        Finding::UnusedCatalogEntry { package, catalog } => (
+            "unused-catalog-entry",
+            match catalog {
+                Some(catalog) => format!("{package} (catalog {catalog})"),
+                None => package.clone(),
+            },
         ),
         Finding::CircularImport { cycle } => ("circular-import", cycle.join(" -> ")),
         Finding::UnresolvedRequire { file, specifier } => {

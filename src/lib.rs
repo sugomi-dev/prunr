@@ -1,4 +1,5 @@
 pub mod baseline;
+pub mod catalog;
 pub mod checks;
 pub mod cli;
 pub mod config;

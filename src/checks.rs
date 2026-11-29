@@ -90,6 +90,14 @@ pub enum Finding {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<String>,
     },
+    /// A package a catalog of `pnpm-workspace.yaml` gives a version that no `package.json`
+    /// takes with `catalog:`.
+    UnusedCatalogEntry {
+        package: String,
+        /// The named catalog; none for the default one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        catalog: Option<String>,
+    },
     /// Required, but declared in no dependency field of `package.json`.
     MissingDependency { file: FileId, package: String },
     /// A cycle, from its first file back to it.
@@ -113,6 +121,7 @@ pub const KINDS: &[&str] = &[
     "unused-dependency",
     "misplaced-dependency",
     "missing-binary",
+    "unused-catalog-entry",
     "missing-dependency",
     "circular-import",
     "unresolved-require",
@@ -156,10 +165,11 @@ impl Finding {
             Self::UnusedDependency { .. } => 8,
             Self::MisplacedDependency { .. } => 9,
             Self::MissingBinary { .. } => 10,
-            Self::MissingDependency { .. } => 11,
-            Self::CircularImport { .. } => 12,
-            Self::UnresolvedRequire { .. } => 13,
-            Self::UnparsedFile { .. } => 14,
+            Self::UnusedCatalogEntry { .. } => 11,
+            Self::MissingDependency { .. } => 12,
+            Self::CircularImport { .. } => 13,
+            Self::UnresolvedRequire { .. } => 14,
+            Self::UnparsedFile { .. } => 15,
         };
         KINDS[index]
     }
@@ -181,7 +191,8 @@ impl Finding {
             | Self::UnparsedFile { file, .. } => vec![file],
             Self::UnusedDependency { .. }
             | Self::MisplacedDependency { .. }
-            | Self::MissingBinary { .. } => vec![],
+            | Self::MissingBinary { .. }
+            | Self::UnusedCatalogEntry { .. } => vec![],
         }
     }
 }
@@ -211,6 +222,15 @@ pub fn check(
     }
     unused_exports(project, production, &live, &tested, &mut findings);
     dependencies(project, &live, &tested, &mut findings);
+    findings.extend(
+        project
+            .unused_catalog
+            .iter()
+            .map(|entry| Finding::UnusedCatalogEntry {
+                package: entry.package.clone(),
+                catalog: entry.catalog.clone(),
+            }),
+    );
     for cycle in cycles(project, &all) {
         findings.push(Finding::CircularImport { cycle });
     }
@@ -253,7 +273,8 @@ pub fn check(
         | Finding::UnparsedFile { file, .. } => !in_test_fixture(file),
         Finding::UnusedDependency { .. }
         | Finding::MisplacedDependency { .. }
-        | Finding::MissingBinary { .. } => true,
+        | Finding::MissingBinary { .. }
+        | Finding::UnusedCatalogEntry { .. } => true,
     });
     findings.sort();
     findings
@@ -299,8 +320,8 @@ pub fn in_production(
         | Finding::UnresolvedRequire { file, .. }
         | Finding::UnparsedFile { file, .. } => live.contains(file),
         Finding::CircularImport { cycle } => cycle.iter().all(|file| live.contains(file)),
-        // Scripts are tooling: production does not run them.
-        Finding::MissingBinary { .. } => false,
+        // Scripts are tooling: production does not run them, nor does it read the catalogs.
+        Finding::MissingBinary { .. } | Finding::UnusedCatalogEntry { .. } => false,
         Finding::UnusedDependency { package, workspace } => {
             let dir = workspace.as_deref().unwrap_or_default();
             project
@@ -892,6 +913,10 @@ mod tests {
                 package: package(),
                 workspace: None,
             },
+            Finding::UnusedCatalogEntry {
+                package: package(),
+                catalog: None,
+            },
             Finding::MissingDependency {
                 file: file(),
                 package: package(),
@@ -921,13 +946,13 @@ mod tests {
     #[test]
     fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
         let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
-        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 3, 1, 1]);
+        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 3, 1, 1]);
     }
 
     #[test]
     fn rules_make_a_kind_a_warning_or_an_error() {
         let findings = every_kind();
-        let (cycle, unparsed) = (&findings[12], &findings[14]);
+        let (cycle, unparsed) = (&findings[13], &findings[15]);
         let none = Rules::new();
         assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
         let rules: Rules = [

@@ -132,7 +132,8 @@ fn a_pnpm_catalog_entry_no_package_json_names_is_unused() {
     );
     let run = prunr("pnpm-catalog", &["check", "--github"]);
     assert!(
-        run.stdout.contains("::error file=pnpm-workspace.yaml,line=6,title=unused-catalog-entry::lodash"),
+        run.stdout
+            .contains("::error file=pnpm-workspace.yaml,line=6,title=unused-catalog-entry::lodash"),
         "{}",
         run.stdout
     );

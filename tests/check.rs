@@ -76,6 +76,19 @@ fn include_and_exclude_pick_the_kinds_of_findings() {
 }
 
 #[test]
+fn an_unused_type_or_interface_is_an_unused_type() {
+    let run = check("unused-types");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.ts: dead\n\
+         unused-type           src/lib.ts: Dead\n\
+         unused-type           src/lib.ts: Shape\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);

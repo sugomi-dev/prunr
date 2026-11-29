@@ -42,6 +42,12 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 37. [Binários não declarados](37-unlisted-binaries.md)
 - [x] 38. [GitHub Action](38-github-action.md)
 - [x] 39. [`prunr init` a partir do Knip](39-init-from-knip.md)
+- [x] 40. [Bundlers, linters, documentação, release, hooks e Angular](40-more-tool-plugins.md)
+- [x] 41. [Tipos sem uso](41-unused-types.md)
+- [x] 42. [Catálogos do pnpm](42-pnpm-catalog.md)
+- [x] 43. [`rules`, `ignore`, `--include` e `--exclude`](43-rules-and-ignore.md)
+- [x] 44. [Language server](44-language-server.md)
+- [x] 45. [Guia em inglês e migração do Knip](45-english-guide.md)
 
 ## Fase 1: credibilidade (concluída)
 
@@ -83,6 +89,19 @@ A fase 2 ampliou o que o prunr enxerga; a 3 amplia o que ele reporta e quem o ad
    - [x] GitHub Action ([38](38-github-action.md)).
    - [x] `prunr init` a partir do Knip ([39](39-init-from-knip.md)).
 4. [x] Os itens 15, 21 e 14 de "Depois".
+
+## Fase 4: paridade com o Knip (concluída)
+
+O que quem migra do Knip sente falta, para a troca não custar configuração nem cobertura:
+
+- [x] Plugins para Rspack, Rsbuild, Wrangler, Biome, oxlint, Stryker, c8, TypeDoc, changesets,
+  semantic-release, lefthook e Angular ([40](40-more-tool-plugins.md)).
+- [x] Achados novos: tipos sem uso ([41](41-unused-types.md)) e entradas sem uso dos catálogos do
+  pnpm ([42](42-pnpm-catalog.md)).
+- [x] `rules`, `ignore`, `--include` e `--exclude`, traduzidos pelo `prunr init`
+  ([43](43-rules-and-ignore.md)).
+- [x] `prunr lsp`, um language server para editores ([44](44-language-server.md)).
+- [x] O guia em inglês e a página de migração do Knip ([45](45-english-guide.md)).
 
 ## Depois
 

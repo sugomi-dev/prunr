@@ -14,7 +14,8 @@ use crate::report;
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
      | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] \
      | prunr fix [--dry-run] [--include <kinds>] [--exclude <kinds>] \
-     | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema \
+     | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
+     | prunr schema \
      | prunr --version";
 
 /// How `prunr check` prints its findings.
@@ -31,7 +32,7 @@ enum Format {
 /// The kinds of findings a command reports: `--include` (all when none) minus `--exclude`, both
 /// comma-separated lists.
 #[derive(Default)]
-struct Kinds<'a> {
+pub(crate) struct Kinds<'a> {
     include: Vec<&'a str>,
     exclude: Vec<&'a str>,
 }
@@ -142,6 +143,7 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
             let _ = writeln!(out, "prunr {}", env!("CARGO_PKG_VERSION"));
             Ok(0)
         }
+        ["lsp"] => crate::lsp::run(root),
         ["schema"] => {
             let _ = out.write_all(crate::config::json_schema().as_bytes());
             Ok(0)
@@ -195,8 +197,18 @@ fn fails(diff: &baseline::Diff, config: &Config) -> bool {
             .any(|f| !f.is_warning_under(&config.rules))
 }
 
-fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
-    options.kinds.validate()?;
+/// What a command reports in the project at `root`: its configuration, its graph and its
+/// findings, with what the configuration turns off or ignores and what `kinds` leaves out
+/// already removed, and the baseline the same way.
+pub(crate) struct Analysis {
+    pub config: Config,
+    pub project: Project,
+    pub production: BTreeSet<FileId>,
+    pub findings: Vec<Finding>,
+    pub known: Vec<Finding>,
+}
+
+pub(crate) fn analysis(root: &Path, kinds: &Kinds) -> Result<Analysis, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, production, tests) = graph(root, &config)?;
     let mut findings = check(&project, &production, &tests);
@@ -204,9 +216,29 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         Some(path) => baseline::read(&root.join(path))?,
         None => Vec::new(),
     };
-    let keep = reported(&config, &options.kinds, project.matching(&config.ignore)?);
-    findings.retain(&keep);
-    known.retain(&keep);
+    {
+        let keep = reported(&config, kinds, project.matching(&config.ignore)?);
+        findings.retain(&keep);
+        known.retain(&keep);
+    }
+    Ok(Analysis {
+        config,
+        project,
+        production,
+        findings,
+        known,
+    })
+}
+
+fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
+    options.kinds.validate()?;
+    let Analysis {
+        config,
+        project,
+        production,
+        mut findings,
+        mut known,
+    } = analysis(root, &options.kinds)?;
     if options.production {
         let keep = crate::checks::in_production(&project, &production);
         findings.retain(&keep);

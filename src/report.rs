@@ -125,7 +125,7 @@ const RULES: &[(&str, &str)] = &[
 
 /// Each finding (and stale baseline entry) with its kind, description, file, line and whether
 /// it is a warning: what the structured reports are built from.
-fn located<'f>(
+pub(crate) fn located<'f>(
     findings: &'f [Finding],
     stale: &'f [Finding],
     project: &Project,

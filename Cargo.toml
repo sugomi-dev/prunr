@@ -11,6 +11,7 @@ publish = false
 dunce = "1"
 globset = "0.4"
 ignore = "0.4.35"
+lsp-server = "0.10.0"
 nodejs-built-in-modules = "1.0.0"
 oxc_allocator = "0.160.0"
 oxc_ast = "0.160.0"

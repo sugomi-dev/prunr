@@ -1,0 +1,35 @@
+{
+  "name": "prunr",
+  "displayName": "prunr",
+  "description": "Dead code findings from prunr as diagnostics: unused files, exports and dependencies",
+  "version": "0.1.0",
+  "publisher": "sugomi",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/sugomi-dev/prunr", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Linters"],
+  "activationEvents": ["workspaceContains:prunr.json", "workspaceContains:*/prunr.json"],
+  "main": "extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "prunr",
+      "properties": {
+        "prunr.path": {
+          "type": "string",
+          "default": "",
+          "description": "The prunr binary. Empty runs the project's prunr with npx."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.0"
+  }
+}

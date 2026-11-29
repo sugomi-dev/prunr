@@ -30,6 +30,52 @@ fn check(fixture: &str) -> Run {
 }
 
 #[test]
+fn rules_turn_findings_off_or_change_their_severity_and_ignored_files_are_not_reported() {
+    let run = check("rules-and-ignore");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/a.js: unusedA\n\
+         circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\
+         unresolved-require    src/index.js: require(process.env.PLUGIN)\n\
+         \nerrors: 2, warnings: 1\n"
+    );
+}
+
+#[test]
+fn include_and_exclude_pick_the_kinds_of_findings() {
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--include", "unused-export,circular-import"],
+    );
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/a.js: unusedA\n\
+         circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\
+         \nerrors: 1, warnings: 1\n"
+    );
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--exclude", "unused-export,unresolved-require"],
+    );
+    assert_eq!(run.code, 0);
+    assert_eq!(
+        run.stdout,
+        "circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\nerrors: 0, warnings: 1\n"
+    );
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--include", "unused-exports"],
+    );
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: unknown kind of finding `unused-exports`\n"
+    );
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);
@@ -343,12 +389,14 @@ fn an_unknown_command_is_a_usage_error() {
         &["check", "--json", "--github"],
         &["check", "--since"],
         &["fix", "--nope"],
+        &["check", "--include"],
+        &["fix", "--exclude"],
     ] {
         let run = prunr("clean", args);
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] | prunr fix [--dry-run] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -1016,6 +1064,44 @@ fn fix_dry_run_says_what_it_would_do_and_changes_nothing() {
     );
     assert_eq!(read(dir.path(), "src/index.js"), before);
     assert!(dir.path().join("src/dead.js").exists());
+}
+
+#[test]
+fn fix_fixes_only_the_kinds_picked_and_leaves_ignored_files_and_rules_off_alone() {
+    let dir = copy_tree("fix");
+    let run = run_in(
+        dir.path(),
+        &["fix", "--include", "unused-dependency,misplaced-dependency"],
+    );
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-dependency     left-pad\n\
+         fixed misplaced-dependency  supertest: only tests use it, move it to devDependencies\n\
+         \nNo findings.\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    std::fs::write(
+        dir.path().join("prunr.json"),
+        r#"{ "entries": { "production": ["src/index.js"], "test": ["test/**"] },
+             "ignore": ["src/dead.js"], "rules": { "unused-import": "off" } }"#,
+    )
+    .unwrap();
+    let before = read(dir.path(), "src/index.js");
+    let run = run_in(
+        dir.path(),
+        &["fix", "--exclude", "unused-export,unused-ignore"],
+    );
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-file           src/only-dead.js\n\nNo findings.\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    assert_eq!(read(dir.path(), "src/index.js"), before);
+    let run = run_in(dir.path(), &["fix", "--include", "nope"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: unknown kind of finding `nope`\n");
 }
 
 #[test]

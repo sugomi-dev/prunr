@@ -140,6 +140,23 @@ fn a_pnpm_catalog_entry_no_package_json_names_is_unused() {
 }
 
 #[test]
+fn exports_used_only_in_their_file_are_reported_when_the_config_asks_and_never_fixed() {
+    let run = check("exports-used-in-file");
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.mjs: local\n\nerrors: 1, warnings: 0\n"
+    );
+    let dir = copy_tree("exports-used-in-file");
+    let run = run_in(dir.path(), &["fix"]);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.mjs: local\n\nerrors: 1, warnings: 0\n"
+    );
+    assert_eq!(read(dir.path(), "src/lib.mjs"), "export const used = 1;\nexport const local = 2;\nconsole.log(local);\n");
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);

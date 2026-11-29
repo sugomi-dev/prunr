@@ -6,6 +6,7 @@ pub mod config;
 pub mod edit;
 pub mod facts;
 pub mod fix;
+pub mod format;
 pub mod init;
 pub mod lsp;
 pub mod package_json;

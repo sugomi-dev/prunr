@@ -1249,23 +1249,39 @@ fn fix_format_runs_the_installed_formatter_on_the_files_it_changed() {
         "error: --format needs Biome or Prettier installed in node_modules\n"
     );
     assert!(dir.path().join("src/dead.js").exists());
-    let mark = "const fs = require('fs');\n\
-                const [, , ...args] = process.argv;\n\
-                const flags = args.filter((a) => a.startsWith('-') || a === 'format');\n\
-                for (const file of args.filter((a) => !flags.includes(a)))\n\
-                  fs.appendFileSync(file, `// ${flags.join(' ')}\\n`);\n";
-    fake_package(dir.path(), "prettier", "bin/prettier.cjs", mark);
+    let log =
+        "require('fs').appendFileSync('formatted.log', process.argv.slice(2).join(' ') + '\\n');";
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
     let run = run_in(dir.path(), &["fix", "--format"]);
     assert_eq!(run.code, 1, "{}", run.stderr);
-    assert!(read(dir.path(), "src/index.js").ends_with("// --write\n"));
-    assert!(read(dir.path(), "package.json").ends_with("// --write\n"));
-    assert!(!read(dir.path(), "test/math.test.js").contains("// --write"));
+    assert_eq!(
+        read(dir.path(), "formatted.log"),
+        "--write package.json src/greet.mjs src/index.js src/math.js\n"
+    );
 
     let dir = copy_tree("fix");
-    fake_package(dir.path(), "prettier", "bin/prettier.cjs", mark);
-    fake_package(dir.path(), "@biomejs/biome", "bin/biome", mark);
-    run_in(dir.path(), &["fix", "--format"]);
-    assert!(read(dir.path(), "src/index.js").ends_with("// format --write\n"));
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
+    fake_package(dir.path(), "@biomejs/biome", "bin/biome", log);
+    run_in(
+        dir.path(),
+        &["fix", "--format", "--include", "unused-dependency"],
+    );
+    assert_eq!(
+        read(dir.path(), "formatted.log"),
+        "format --write package.json\n"
+    );
+
+    let dir = copy_tree("fix");
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
+    let output = Command::new(env!("CARGO_BIN_EXE_prunr"))
+        .args(["fix", "--format"])
+        .current_dir(dir.path())
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.starts_with("error: cannot run node: "), "{stderr}");
 
     let dir = copy_tree("fix");
     let fail = "process.stderr.write('cannot format'); process.exit(3);";

@@ -13,7 +13,7 @@ use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
      | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] \
-     | prunr fix [--dry-run] [--include <kinds>] [--exclude <kinds>] \
+     | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
      | prunr schema \
      | prunr --version";
@@ -122,8 +122,8 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
         ["check", rest @ ..] if let Some(options) = check_options(rest) => {
             check_command(root, &options, out)
         }
-        ["fix", rest @ ..] if let Some((dry_run, kinds)) = fix_options(rest) => {
-            fix_command(root, dry_run, &kinds, out)
+        ["fix", rest @ ..] if let Some(options) = fix_options(rest) => {
+            fix_command(root, &options, out)
         }
         ["baseline"] => baseline_command(root, out),
         ["why", target] => why_command(root, target, out),
@@ -159,17 +159,27 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
     })
 }
 
-/// The options of `prunr fix`: whether it is a dry run, and the kinds it fixes.
-fn fix_options<'a>(args: &[&'a str]) -> Option<(bool, Kinds<'a>)> {
-    let (mut dry_run, mut kinds) = (false, Kinds::default());
+#[derive(Default)]
+struct FixOptions<'a> {
+    /// Say what it would fix, and change nothing (`--dry-run`).
+    dry_run: bool,
+    /// Run the project's formatter on the files it changed (`--format`).
+    format: bool,
+    kinds: Kinds<'a>,
+}
+
+/// The options of `prunr fix`, or `None` when they are not valid.
+fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
+    let mut options = FixOptions::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match *arg {
-            "--dry-run" => dry_run = true,
-            arg => kinds.read(arg, &mut args)?,
+            "--dry-run" => options.dry_run = true,
+            "--format" => options.format = true,
+            arg => options.kinds.read(arg, &mut args)?,
         }
     }
-    Some((dry_run, kinds))
+    Some(options)
 }
 
 /// Whether a finding is reported: its kind is picked and not turned `off` in the rules, and
@@ -265,13 +275,17 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
 /// How many rounds `prunr fix` makes at most: removing code can leave more code unused.
 const FIX_ROUNDS: usize = 10;
 
-fn fix_command(
-    root: &Path,
-    dry_run: bool,
-    kinds: &Kinds,
-    out: &mut impl Write,
-) -> Result<u8, String> {
+fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Result<u8, String> {
+    let (dry_run, kinds) = (options.dry_run, &options.kinds);
     kinds.validate()?;
+    let formatter = match options.format {
+        true => Some(
+            crate::format::find(root)
+                .ok_or("--format needs Biome or Prettier installed in node_modules".to_string())?,
+        ),
+        false => None,
+    };
+    let mut changed_files = BTreeSet::new();
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let known = match &config.baseline {
         Some(path) => baseline::read(&root.join(path))?,
@@ -304,12 +318,21 @@ fn fix_command(
         for (file, text) in &plan.files {
             let path = root.join(file);
             changed(&path, std::fs::write(&path, text))?;
+            changed_files.insert(file.to_string());
         }
         for (manifest, text) in &plan.manifests {
             let path = root.join(manifest);
             changed(&path, std::fs::write(&path, text))?;
+            changed_files.insert(manifest.to_string());
         }
         fixed_any = true;
+    }
+    if let Some(formatter) = &formatter {
+        let files: Vec<String> = changed_files
+            .into_iter()
+            .filter(|file| root.join(file).is_file())
+            .collect();
+        crate::format::run("node", formatter, root, &files)?;
     }
     if fixed_any {
         let _ = writeln!(out);

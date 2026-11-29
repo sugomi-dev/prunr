@@ -9,11 +9,19 @@ Coming from Knip, `prunr init` translates its config (`knip.json`, `knip.jsonc`,
 - `entry` becomes `entries.production`, or `entries.test` when the pattern is a test one
   (`test/**/*.test.ts`); the trailing `!`, which marks production in Knip, is dropped;
 - the `entry` of each package in `workspaces` gets its folder in front;
-- `ignoreDependencies` becomes `dependencies.ignore`.
+- `ignoreDependencies` becomes `dependencies.ignore`;
+- `ignore` becomes `ignore`, with the package's folder in front when it is inside `workspaces`;
+- the root `rules` become `rules`, with each Knip issue type swapped for the matching finding:
+  `files` → `unused-file`, `dependencies` and `devDependencies` → `unused-dependency`,
+  `unlisted` → `missing-dependency`, `binaries` → `missing-binary`, `unresolved` →
+  `unresolved-require`, `exports` and `nsExports` → `unused-export`, `types` and `nsTypes` →
+  `unused-type`, `enumMembers` → `unused-enum-member`, `classMembers` → `unused-class-member`,
+  `duplicates` → `duplicate-export` and `catalog` → `unused-catalog-entry`.
 
-What has no equivalent (`ignore`, `project`, `rules`, plugin options, negated patterns) is listed
-after `created prunr.json from knip.json`, for you to decide: prunr reads every source file, and
-a file that is unused on purpose needs a `// prunr-ignore-file`. See
+What has no equivalent (`project`, plugin options, negated patterns, an issue type with no
+matching finding or with a severity that is not a string, the `rules` inside a `workspaces`
+package) is listed after `created prunr.json from knip.json`, for you to decide: prunr reads
+every source file, and a file that is unused on purpose needs a `// prunr-ignore-file`. See
 [Migrating from Knip](migrating-from-knip.md).
 
 ```json
@@ -25,6 +33,11 @@ a file that is unused on purpose needs a `// prunr-ignore-file`. See
   },
   "dependencies": {
     "ignore": ["eslint-plugin-import"]
+  },
+  "ignore": ["src/generated/**"],
+  "rules": {
+    "unused-class-member": "warn",
+    "circular-import": "off"
   },
   "baseline": ".prunr-baseline.json"
 }
@@ -39,6 +52,8 @@ a file that is unused on purpose needs a `// prunr-ignore-file`. See
 | `entries.test` | no | Paths or globs of the test code, including helpers and mocks. Test code is never reported, and what only it reaches is dead in production. With Jest or Vitest, list only what the runner does not find on its own. |
 | `dependencies.ignore` | no | Packages left out of the dependency checks: those loaded in a way neither the graph nor the `scripts` show (a plugin named in another tool's config file). |
 | `plugins` | no | Plugins turned off (`false`) or on (`true`) by name, as in `{ "jest": false, "mocha": true }`: each one turns itself on when `package.json` declares its package, and this key takes precedence. The name is that of the package that turns it on (`jest`, `@playwright/test`, `eslint`, the ones listed in [Frameworks](frameworks.md)); an unknown name is an error. |
+| `ignore` | no | Paths or globs of files whose findings are never reported (generated code, vendored files). They stay in the graph: what they use is still used. A dependency finding is never ignored by this key, and a `circular-import` only when every file of the cycle is in it. For a single export or file, prefer a comment ([Ignoring in code](ignore.md)). |
+| `rules` | no | The severity of each kind of finding, as in `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reports and fails the check, `warn` reports without failing, `off` does not report. The kinds left out keep their own (`unresolved-require` and `unparsed-file` are warnings, the rest are errors), and `error` also turns those two warnings into errors. An unknown kind is an error. The names are in [Findings](checks.md). |
 | `baseline` | no | Baseline file, relative to the root. See [CI and legacy code](ci.md#adopting-on-legacy-code). |
 
 Paths and globs are relative to the root; in a glob, `*` does not cross `/` and `**` does. Each

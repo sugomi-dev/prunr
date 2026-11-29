@@ -7,7 +7,7 @@ each one reads the code and the tool configs, and in what each one chooses not t
 ## Before you switch
 
 Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it
-has many more plugins (prunr knows about 40 tools and frameworks; Knip, over a hundred) and more
+has many more plugins (prunr knows about 50 tools and frameworks; Knip, over a hundred) and more
 mileage. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
 [Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).
@@ -29,6 +29,10 @@ A TypeScript or JavaScript config is read as text, never executed. It translates
   (`test/**/*.test.ts`). The trailing `!`, which marks production in Knip, is dropped.
 - the `entry` of each package in `workspaces`, with the package folder in front.
 - `ignoreDependencies` into `dependencies.ignore`.
+- `ignore` into `ignore`, with the package folder in front for a package in `workspaces`.
+- the root `rules` into `rules`, each issue type swapped for its finding (the table under
+  [Issue types](#issue-types)). Two issue types of one finding (`types` and `nsTypes`): the first
+  one wins.
 
 Everything else is listed, for you to decide. With this `knip.jsonc`:
 
@@ -37,7 +41,7 @@ Everything else is listed, for you to decide. With this `knip.jsonc`:
   "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**"],
   "ignoreDependencies": ["left-pad"],
   "ignore": ["dist/**"],
-  "rules": { "types": "off" }
+  "rules": { "types": "off", "dependencies": "warn", "optionalPeerDependencies": "off" }
 }
 ```
 
@@ -50,7 +54,9 @@ Everything else is listed, for you to decide. With this `knip.jsonc`:
     "production": ["scripts/*.ts", "src/server.ts"],
     "test": ["test/**/*.test.ts"]
   },
-  "dependencies": { "ignore": ["left-pad"] }
+  "dependencies": { "ignore": ["left-pad"] },
+  "ignore": ["dist/**"],
+  "rules": { "unused-type": "off", "unused-dependency": "warn" }
 }
 ```
 
@@ -58,7 +64,7 @@ and prints:
 
 ```console
 created prunr.json from knip.jsonc
-not translated (no equivalent in prunr): entry !src/gen/**, ignore, rules
+not translated (no equivalent in prunr): entry !src/gen/**, rules.optionalPeerDependencies
 ```
 
 `prunr init` stops if a `prunr.json` already exists.
@@ -78,13 +84,16 @@ Remove what is already covered, and keep only the rest. `entries.production` can
 
 For each item in the "not translated" line:
 
-- `ignore` and `project`: prunr reads every source file. A file that is unused on purpose needs a
-  `/* prunr-ignore-file */`, and an export that is public on purpose a `// prunr-ignore-next-line`
-  or a `@public` tag ([Ignoring in code](ignore.md)).
+- `project`: prunr reads every source file. A file that is unused on purpose needs a
+  `/* prunr-ignore-file */` (or a glob in `ignore`), and an export that is public on purpose a
+  `// prunr-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
 - a negated `entry` pattern (`!src/gen/**`): there is no exclusion; list the entries you want
   instead.
-- `rules` and plugin options: there is no equivalent. A plugin can only be turned on or off, with
-  the `plugins` key (`{ "jest": false }`).
+- `rules.<name>`: an issue type with no finding in prunr (`optionalPeerDependencies`), or a
+  severity that is not `error`, `warn` or `off`. The `rules` of a package in `workspaces` are
+  listed as `workspaces.<folder>.rules`: in prunr, `rules` apply to the whole repository.
+- plugin options: there is no equivalent. A plugin can only be turned on or off, with the
+  `plugins` key (`{ "jest": false }`).
 
 ### 3. Run the check
 
@@ -149,12 +158,12 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `entry` with a trailing `!` (production) | `entries.production` |
 | a negated pattern in `entry` (`!src/gen/**`) | No equivalent |
 | `project` | No equivalent: every source file is read |
-| `ignore` | No equivalent in the config; `/* prunr-ignore-file */` in the file |
+| `ignore` | `ignore` (the files stay in the graph; dependency findings are never ignored by it), or `/* prunr-ignore-file */` in the file |
 | `ignoreDependencies` | `dependencies.ignore` |
 | `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
 | `ignoreExportsUsedInFile` | Always on: an export used in its own file is never reported |
 | `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `prunr init` moves each package's `entry` into `entries` |
-| `rules` | No equivalent |
+| `rules` | `rules`, with `error`, `warn` and `off` per kind of finding, for the whole repository (`prunr init` translates the root ones) |
 | plugin options (`jest: { ... }`) | No equivalent; `plugins` turns a plugin on or off |
 | JSDoc `@public` | JSDoc `@public` |
 
@@ -168,8 +177,9 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
 | the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
 | `--workspace` | No equivalent: the whole repository is checked |
-| `--include`, `--exclude` | No equivalent |
+| `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
 | `--cache`, `--watch` | No equivalent |
+| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client; no VS Code extension ([Editors](editors.md)) |
 
 ### Issue types
 
@@ -181,11 +191,13 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `unlisted` | `missing-dependency` |
 | `binaries` | `missing-binary` |
 | `unresolved` | `unresolved-require` (a warning) |
-| `exports`, `types` | `unused-export` (types, interfaces and enums included) |
-| `nsExports`, `nsTypes` | No separate finding: a module passed along or read by a computed key counts as used as a whole |
+| `exports` | `unused-export` (enums included) |
+| `types` | `unused-type` (type aliases and interfaces) |
+| `nsExports`, `nsTypes` | No separate finding: a module passed along or read by a computed key counts as used as a whole (in `rules`, `prunr init` takes them as `unused-export` and `unused-type`) |
 | `enumMembers` | `unused-enum-member` |
 | `classMembers` | `unused-class-member` (only in an application, not in a published package) |
 | `duplicates` | `duplicate-export` |
+| `catalog` | `unused-catalog-entry` (pnpm catalogs) |
 
 prunr also reports `unused-import`, `circular-import`, `unused-ignore` and `unparsed-file`. Each
 one is described in [Findings](checks.md).

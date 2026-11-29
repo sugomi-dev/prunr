@@ -73,7 +73,8 @@ development code:
 - unused imports, undeclared dependencies, unresolved `require`, files that do not parse and
   unused ignore comments only show up in the files production reaches; cycles, only when every
   file in the cycle is production code;
-- `unused-dependency` only applies to `dependencies`: `devDependencies` are not checked.
+- `unused-dependency` only applies to `dependencies`: `devDependencies` are not checked;
+- undeclared binaries and unused entries of a pnpm catalog are left out: they are tooling.
 
 It combines with the formats, with `--since` and with the baseline (baseline entries the mode
 leaves out do not become `stale-baseline`).
@@ -90,3 +91,18 @@ findings in that file (commit it). From then on:
 
 Each entry is identified by type, file and symbol (or package, or cycle), with no line number:
 moving code does not invalidate the baseline. In the JSON, stale entries come in `"stale"`.
+
+### One kind of finding at a time
+
+Another way is to turn the kinds on gradually. In the `rules` of `prunr.json`, `"warn"` shows a
+kind without failing the check, and `"off"` hides it until its turn comes:
+
+```json
+{
+  "rules": { "unused-export": "warn", "unused-class-member": "off" }
+}
+```
+
+For a job that watches only some kinds, `prunr check --include unused-file,unused-dependency` (or
+`--exclude circular-import`) applies to that run. Baseline entries go through the same filter:
+those of a kind left out do not become `stale-baseline`.

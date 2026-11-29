@@ -7,6 +7,7 @@ that same graph.
 |---|---|
 | `unused-file` | No production entry reaches the file. If only the tests reach it, the line says `(only tests use it)`: delete it along with the tests. |
 | `unused-export` | No production file uses the export, not even the file it is in. Static methods of an exported class count as exports (`Invoice.total`). Also marks `(only tests use it)`. |
+| `unused-type` | An exported type alias (`type`) or interface that no production file uses, not even its own file. A value with the same name (`interface C` next to `class C`) stays `unused-export`. Also marks `(only tests use it)`. |
 | `unused-enum-member` | No production file reads the member of an exported enum (`Color.Blue`), not even its own file. Reading the whole enum (`Object.values(Color)`, `Color[key]`, passing it along) uses every member. Also marks `(only tests use it)`. |
 | `unused-class-member` | A public method of an exported class (`Cart.legacyTotal`) that no production file calls. Without types, the analysis is conservative: any read of a property with the same name, on any object (`cache.clear()`), counts as a use. Left out: methods of a class that extends or implements another (they may be called through what they override), decorated ones, private and protected ones, the `constructor`, conventionally named ones (`toString`, `toJSON`, `then`...), those of an unused class (already reported as a whole) or of an entry, and all of those in a published package: there, a class the code reaches may reach whoever installs the package. Also marks `(only tests use it)`. |
 | `duplicate-export` | Two or more ESM exports of a file are the same binding (`export { format, format as formatDate }`): whoever imports picks one name, and the others are interface for nothing. `default` together with a name (`export default a; export { a }`) does not count, nor do the exports of an entry (the `GET` and `POST` of a route, a compatibility alias in a library) or of a CommonJS object, which is usually a table. A `prunr-ignore-next-line` before one of the names keeps the alias. |
@@ -16,6 +17,7 @@ that same graph.
 | `misplaced-dependency` | The package is in `dependencies`, but only the tests import it: it belongs in `devDependencies`. |
 | `missing-dependency` | The file imports a package that no `package.json` above it declares: the package's, the root's, or a nested one with its own dependencies (a test harness in `tests/smoke/package.json`), the way Node looks in each folder above the file. Node built-in modules (`fs`, `node:fs`) and Bun's (`bun`, `bun:test`), specifiers with a scheme (`data:...`, `virtual:...`) and packages the repository versions in `node_modules` (a helper in `test/node_modules/`) do not count. |
 | `missing-binary` | A `package.json` script runs a binary (`eslint`, `c8`) that only an undeclared package provides: it is in `node_modules` as a dependency of another package, and can disappear with it. A command no installed package provides belongs to the system (`git`, `docker`) and does not count, nor does one a runner downloads (`npx x`, `pnpm dlx x`). Needs the dependencies installed. |
+| `unused-catalog-entry` | An entry of the `catalog:` (or of a named catalog under `catalogs:`) of `pnpm-workspace.yaml` that no `package.json` of the repository takes with `"catalog:"`, `"catalog:default"` or `"catalog:<name>"`, in any dependency field. Printed as `lodash`, or `react (catalog legacy)` in a named catalog, at the entry's line of `pnpm-workspace.yaml`. Left out by `--production`. |
 | `circular-import` | There is a `require` or `import` cycle. Each group of files in a cycle is reported once, by the shortest path. Type-only imports (`import type`) do not count: they disappear at compile time. |
 | `unparsed-file` | **Warning:** a file the graph reaches does not parse (a syntax error, or syntax prunr does not read, such as Flow). What it imports and exports is unknown, so the rest of the graph may be incomplete. Does not fail the check. A broken file that nothing reaches (a test fixture that is broken on purpose) is only `unused-file`. |
 | `unresolved-require` | **Warning:** a `require` with a dynamic path (`require(name)`), with a pattern that reaches no file, or that points to a file that does not exist. Does not fail the check. |
@@ -23,6 +25,12 @@ that same graph.
 The files in a fixtures folder inside a test folder (`test/fixtures/`, `__tests__/__fixtures__/`,
 `test/samples/`) are data the tests read: what they import counts as a use, but nothing in them
 is reported.
+
+Each kind of finding has a severity the `rules` of `prunr.json` change (`error`, `warn` or
+`off`), and `ignore` leaves out the findings of generated files ([Configuration](configuration.md)).
+For a single run, `prunr check --include unused-file,unused-export` reports only those kinds and
+`--exclude circular-import` drops one; both take a comma-separated list and can be repeated. An
+unknown kind is an error (exit code `2`).
 
 Tests do not keep code alive: what only the tests use is dead in production. A file that neither
 production nor tests reach produces no other findings and keeps nothing alive. In the JSON, the
@@ -101,7 +109,7 @@ file in `handlers/` (each `${...}` stands for a segment without `/`, and a folde
 - The `default` imported from a CommonJS file is `module.exports`, as in Node.
 - `import`, `import type`, `import()` with a static path, `import x = require()`, `export`,
   `export default`, `export =` and the static methods of exported classes are read as in
-  CommonJS. Exported types, interfaces and enums with no use are `unused-export`.
+  CommonJS. Exported types and interfaces with no use are `unused-type`, and enums `unused-export`.
 - `export { a } from`, `export * from` and `export * as ns from` pass the use on to the source
   file, and the dead export is reported where it is defined, not in the barrel. The re-exports of
   a production entry count as used: they are its interface.

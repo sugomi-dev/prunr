@@ -199,7 +199,7 @@ Com `nuxt` declarado, o que o Nuxt carrega por convenção é entrada de produç
 raiz. Os `modules` do `nuxt.config` contam como usados. `~`, `@`, `~~` e `@@` são resolvidos, e
 `#imports`, `#app`, `#components`... são módulos que o Nuxt gera.
 
-## Tailwind, Storybook, Cypress, husky, lint-staged, Prisma e bundlers
+## Tailwind, Storybook, Cypress, husky, lefthook, lint-staged, Prisma e bundlers
 
 - **Tailwind:** o `tailwind.config.*` é um arquivo da ferramenta; os plugins que ele importa
   contam como usados.
@@ -209,9 +209,16 @@ raiz. Os `modules` do `nuxt.config` contam como usados. `~`, `@`, `~~` e `@@` s�
   código de teste.
 - **husky e lint-staged:** os comandos dos hooks de `.husky/` e da configuração do lint-staged
   são lidos como os `scripts` do `package.json`: os binários que rodam contam como usados.
+- **lefthook:** o `lefthook.yml` (ou `.yaml`, `.lefthook.yml`, `.lefthook.yaml`) também: cada
+  `run:` dele, em qualquer nível, é lido como um script.
 - **Prisma:** o comando `seed` da chave `prisma` do `package.json`, também.
-- **tsup, Rollup e webpack:** as entradas do bundle (`entry`, `input`) são entradas de produção,
-  e os loaders do webpack (`loader`, `use`) contam como usados.
+- **tsup, Rollup, webpack e Rspack:** as entradas do bundle (`entry`, `input`) são entradas de
+  produção, e os loaders do webpack e do Rspack (`loader`, `use`, no `rspack.config.*` com
+  `@rspack/cli`) contam como usados.
+- **Rsbuild** (`@rsbuild/core`): os valores de `entry` do `rsbuild.config.*` são entradas de
+  produção.
+- **Wrangler:** o `main` do `wrangler.json` ou `wrangler.jsonc` é entrada de produção. O
+  `wrangler.toml` não é lido: liste o `main` dele em `entries.production`.
 
 ## Astro
 
@@ -235,6 +242,47 @@ Com `vitepress` declarado, em cada pasta com `.vitepress/` (a raiz, a que um scr
 `<script setup>` das páginas `.md` entra no grafo: os componentes que uma página importa estão
 em uso. Um `<script>` dentro de um bloco de código ou de código inline é texto. Os `.md` nunca
 são reportados como arquivos sem uso.
+
+## Angular
+
+Com `@angular/core` declarado, o prunr lê o `angular.json` (é JSON: lido, nunca executado). Em
+cada target de cada projeto (sob `architect` ou `targets`):
+
+- **Builder:** o pacote do `builder` (`@angular-devkit/build-angular:application` é
+  `@angular-devkit/build-angular`) conta como usado.
+- **Entradas:** os arquivos-fonte de `main`, `browser`, `server` e `scripts` (um texto, uma lista
+  ou objetos `{ "input": ... }`) são entradas de produção; no target `test`, código de teste. Um
+  arquivo dentro de `node_modules/` ou um pacote ficam de fora.
+- **Polyfills:** um pacote (`zone.js`) é uso de produção, ou de teste no target `test`
+  (`zone.js/testing`); um arquivo do projeto (`src/polyfills.ts`) é entrada, como acima.
+- **Karma:** o `karmaConfig` é um arquivo de teste que a ferramenta carrega, e o `karma` conta
+  como usado.
+
+Com um `angular.json`, `@angular/cli` e `@angular/compiler-cli` contam como usados. Mesmo sem
+ele, os `**/*.spec.ts` são código de teste e `@angular/compiler` e `rxjs` contam como usados em
+produção. Os componentes que um módulo ou uma rota usa já estão no grafo: o `main.ts` os importa,
+direto ou com `import()`.
+
+## Biome, oxlint, Stryker, c8 e TypeDoc
+
+Como no ESLint, com a configuração da ferramenta no projeto o pacote dela conta como usado, mesmo
+sem script que o rode, e os pacotes que a configuração nomeia também:
+
+- **Biome** (`@biomejs/biome`): `biome.json` ou `biome.jsonc`; os `extends` nomeiam pacotes.
+- **oxlint:** `.oxlintrc.json` ou `oxlint.config.ts`; o pacote conta como usado.
+- **Stryker** (`@stryker-mutator/core`): `stryker.config.*`, `stryker.conf.*` ou
+  `.stryker.conf.*`; os `plugins` nomeiam pacotes.
+- **c8:** `.c8rc`, `.c8rc.json` ou a chave `c8` do `package.json`.
+- **TypeDoc:** `typedoc.json`, `typedoc.jsonc`, `typedoc.config.*` ou a chave `typedocOptions`
+  do `package.json`; o `plugin` nomeia pacotes, e os `entryPoints` são entradas de produção.
+
+## changesets e semantic-release
+
+- **changesets** (`@changesets/cli`): o `.changeset/config.json`; o `changelog` nomeia um
+  pacote.
+- **semantic-release:** `.releaserc` (e `.json`, `.yaml`, `.yml`, `.js`, `.cjs`, `.mjs`),
+  `release.config.*` ou a chave `release` do `package.json`; os `plugins` e o `extends` nomeiam
+  pacotes.
 
 ## chartjs-node-canvas
 

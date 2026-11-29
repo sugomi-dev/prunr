@@ -195,7 +195,7 @@ With `nuxt` declared, what Nuxt loads by convention is a production entry: `app.
 `shared/` at the root. The `modules` of `nuxt.config` count as used. `~`, `@`, `~~` and `@@` are
 resolved, and `#imports`, `#app`, `#components`... are modules Nuxt generates.
 
-## Tailwind, Storybook, Cypress, husky, lint-staged, Prisma and bundlers
+## Tailwind, Storybook, Cypress, husky, lefthook, lint-staged, Prisma and bundlers
 
 - **Tailwind:** `tailwind.config.*` is a tool file; the plugins it imports count as used.
 - **Storybook:** `.storybook/main.*` and `preview.*` are tool files; the `addons` and the
@@ -203,9 +203,16 @@ resolved, and `#imports`, `#app`, `#components`... are modules Nuxt generates.
 - **Cypress:** `cypress.config.*` is a tool file; `cypress/**` and `*.cy.*` are test code.
 - **husky and lint-staged:** the commands of the `.husky/` hooks and of the lint-staged config are
   read like the `scripts` of `package.json`: the binaries they run count as used.
+- **lefthook:** `lefthook.yml` (or `.yaml`, `.lefthook.yml`, `.lefthook.yaml`) too: each `run:`
+  in it, at any depth, is read like a script.
 - **Prisma:** the `seed` command of the `prisma` key of `package.json`, too.
-- **tsup, Rollup and webpack:** the bundle entries (`entry`, `input`) are production entries, and
-  webpack loaders (`loader`, `use`) count as used.
+- **tsup, Rollup, webpack and Rspack:** the bundle entries (`entry`, `input`) are production
+  entries, and webpack and Rspack loaders (`loader`, `use`, in `rspack.config.*` with
+  `@rspack/cli`) count as used.
+- **Rsbuild** (`@rsbuild/core`): the values of `entry` in `rsbuild.config.*` are production
+  entries.
+- **Wrangler:** the `main` of `wrangler.json` or `wrangler.jsonc` is a production entry.
+  `wrangler.toml` is not read: list its `main` in `entries.production`.
 
 ## Astro
 
@@ -230,6 +237,45 @@ to `vitepress dev`, or `docs/`), `theme/index` and the config are production ent
 `<script setup>` of the `.md` pages goes into the graph: the components a page imports are in use.
 A `<script>` inside a code block or inline code is text. `.md` files are never reported as unused
 files.
+
+## Angular
+
+With `@angular/core` declared, prunr reads `angular.json` (it is JSON: read, never run). In each
+target of each project (under `architect` or `targets`):
+
+- **Builder:** the package of the `builder` (`@angular-devkit/build-angular:application` is
+  `@angular-devkit/build-angular`) counts as used.
+- **Entries:** the source files of `main`, `browser`, `server` and `scripts` (a string, a list or
+  `{ "input": ... }` objects) are production entries; in the `test` target, test code. A file
+  inside `node_modules/` or a package is left out.
+- **Polyfills:** a package (`zone.js`) is a production use, or a test use in the `test` target
+  (`zone.js/testing`); a project file (`src/polyfills.ts`) is an entry, as above.
+- **Karma:** the `karmaConfig` is a test file the tool loads, and `karma` counts as used.
+
+With an `angular.json`, `@angular/cli` and `@angular/compiler-cli` count as used. Even without
+it, `**/*.spec.ts` files are test code and `@angular/compiler` and `rxjs` count as used in
+production. The components a module or a route uses are already in the graph: `main.ts` imports
+them, directly or with `import()`.
+
+## Biome, oxlint, Stryker, c8 and TypeDoc
+
+As with ESLint, with the tool's config in the project its package counts as used, even with no
+script that runs it, and so do the packages the config names:
+
+- **Biome** (`@biomejs/biome`): `biome.json` or `biome.jsonc`; the `extends` name packages.
+- **oxlint:** `.oxlintrc.json` or `oxlint.config.ts`; the package counts as used.
+- **Stryker** (`@stryker-mutator/core`): `stryker.config.*`, `stryker.conf.*` or
+  `.stryker.conf.*`; the `plugins` name packages.
+- **c8:** `.c8rc`, `.c8rc.json` or the `c8` key of `package.json`.
+- **TypeDoc:** `typedoc.json`, `typedoc.jsonc`, `typedoc.config.*` or the `typedocOptions` key of
+  `package.json`; the `plugin` names packages, and the `entryPoints` are production entries.
+
+## changesets and semantic-release
+
+- **changesets** (`@changesets/cli`): `.changeset/config.json`; the `changelog` names a package.
+- **semantic-release:** `.releaserc` (and `.json`, `.yaml`, `.yml`, `.js`, `.cjs`, `.mjs`),
+  `release.config.*` or the `release` key of `package.json`; the `plugins` and `extends` name
+  packages.
 
 ## chartjs-node-canvas
 

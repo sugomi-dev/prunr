@@ -157,6 +157,8 @@ does. See [CI and legacy code](docs/guide/en/ci.md).
 - [Monorepos](docs/guide/en/monorepos.md): how packages are found and checked.
 - [Ignoring in code](docs/guide/en/ignore.md): exports that are public on purpose.
 - [CI and legacy code](docs/guide/en/ci.md): annotations, `--since` and the baseline.
+- [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `prunr init` translates, the
+  options and findings side by side, and what changes in behavior.
 
 The guide is also available in [Portuguese](docs/guide/).
 

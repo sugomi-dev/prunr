@@ -13,7 +13,8 @@ Coming from Knip, `prunr init` translates its config (`knip.json`, `knip.jsonc`,
 
 What has no equivalent (`ignore`, `project`, `rules`, plugin options, negated patterns) is listed
 after `created prunr.json from knip.json`, for you to decide: prunr reads every source file, and
-a file that is unused on purpose needs a `// prunr-ignore-file`.
+a file that is unused on purpose needs a `// prunr-ignore-file`. See
+[Migrating from Knip](migrating-from-knip.md).
 
 ```json
 {

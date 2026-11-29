@@ -1,0 +1,257 @@
+# Migrating from Knip
+
+This page is for a project that already runs [Knip](https://knip.dev) and wants to try prunr. Both
+build a module graph from the entries and report what nothing reaches. The differences are in how
+each one reads the code and the tool configs, and in what each one chooses not to report.
+
+## Before you switch
+
+Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it
+has many more plugins (prunr knows about 40 tools and frameworks; Knip, over a hundred) and more
+mileage. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
+more. The reasons are in the README, under
+[Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).
+
+## Step by step
+
+### 1. Install and create `prunr.json`
+
+```sh
+npm i -D @prunr/prunr   # or pnpm add -D / yarn add -D / bun add -d
+npx prunr init
+```
+
+`prunr init` reads the Knip config (`knip.json`, `knip.jsonc`, `.knip.json`, `.knip.jsonc`,
+`knip.ts`, `knip.js`, `knip.config.ts`, `knip.config.js`, or the `knip` key of `package.json`).
+A TypeScript or JavaScript config is read as text, never executed. It translates:
+
+- `entry` into `entries.production`, or `entries.test` when the pattern is a test one
+  (`test/**/*.test.ts`). The trailing `!`, which marks production in Knip, is dropped.
+- the `entry` of each package in `workspaces`, with the package folder in front.
+- `ignoreDependencies` into `dependencies.ignore`.
+
+Everything else is listed, for you to decide. With this `knip.jsonc`:
+
+```jsonc
+{
+  "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**"],
+  "ignoreDependencies": ["left-pad"],
+  "ignore": ["dist/**"],
+  "rules": { "types": "off" }
+}
+```
+
+`prunr init` writes:
+
+```json
+{
+  "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+  "entries": {
+    "production": ["scripts/*.ts", "src/server.ts"],
+    "test": ["test/**/*.test.ts"]
+  },
+  "dependencies": { "ignore": ["left-pad"] }
+}
+```
+
+and prints:
+
+```console
+created prunr.json from knip.jsonc
+not translated (no equivalent in prunr): entry !src/gen/**, ignore, rules
+```
+
+`prunr init` stops if a `prunr.json` already exists.
+
+### 2. Review the entries
+
+prunr finds many entries on its own, so the translated list is often longer than it needs to be:
+
+- the files the `scripts` of `package.json` run (`node src/server.js`, `tsx watch src/index.ts`);
+- in a published package (without `"private": true`), the entries `package.json` declares
+  (`exports`, `main`, `module`);
+- the entries of the frameworks it knows (Vite, Next.js, NestJS, Nuxt, SvelteKit, Astro...) and
+  the test files of the runners it knows (Jest, Vitest, Mocha, `node --test`, Playwright...).
+
+Remove what is already covered, and keep only the rest. `entries.production` can be empty
+(`[]`). See [Configuration](configuration.md) and [Frameworks](frameworks.md).
+
+For each item in the "not translated" line:
+
+- `ignore` and `project`: prunr reads every source file. A file that is unused on purpose needs a
+  `/* prunr-ignore-file */`, and an export that is public on purpose a `// prunr-ignore-next-line`
+  or a `@public` tag ([Ignoring in code](ignore.md)).
+- a negated `entry` pattern (`!src/gen/**`): there is no exclusion; list the entries you want
+  instead.
+- `rules` and plugin options: there is no equivalent. A plugin can only be turned on or off, with
+  the `plugins` key (`{ "jest": false }`).
+
+### 3. Run the check
+
+```sh
+npx prunr check
+```
+
+If something looks alive to you, ask before deleting it:
+
+```sh
+npx prunr why src/money.js            # the chain of imports from an entry
+npx prunr why src/money.js:Money.format   # who uses the export
+npx prunr why express                 # the files, scripts and tools that need the package
+```
+
+A package named only in the config of a tool prunr does not know shows up as
+`unused-dependency`. List it in `dependencies.ignore`.
+
+### 4. Record a baseline
+
+To adopt prunr without fixing everything at once, add `"baseline": ".prunr-baseline.json"` to
+`prunr.json`, run `npx prunr baseline` and commit the file. Known findings stop failing the
+check; new ones fail, and so do entries that are no longer found, until you run
+`prunr baseline` again. See [CI and legacy code](ci.md#adopting-on-legacy-code).
+
+`prunr fix` deletes what is dead and cleans up `package.json` when you want to pay the list down
+([`prunr fix`](fix.md)).
+
+### 5. Replace Knip in CI
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: npm ci
+- run: npx prunr check --github --since origin/${{ github.base_ref }}
+```
+
+Or with the Action, which needs no install step:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: sugomi-dev/prunr@v0
+  with:
+    since: origin/${{ github.base_ref }}
+```
+
+Then remove `knip` from `devDependencies` and delete the Knip config.
+
+## Mapping
+
+Only what exists in prunr today. "No equivalent" means there is no option or finding for it.
+
+### Config
+
+| Knip | prunr |
+|---|---|
+| `knip.json`, `knip.ts`, the `knip` key... | `prunr.json` (`prunr init` translates the Knip config) |
+| `entry` | `entries.production` and `entries.test` |
+| `entry` with a trailing `!` (production) | `entries.production` |
+| a negated pattern in `entry` (`!src/gen/**`) | No equivalent |
+| `project` | No equivalent: every source file is read |
+| `ignore` | No equivalent in the config; `/* prunr-ignore-file */` in the file |
+| `ignoreDependencies` | `dependencies.ignore` |
+| `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
+| `ignoreExportsUsedInFile` | Always on: an export used in its own file is never reported |
+| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `prunr init` moves each package's `entry` into `entries` |
+| `rules` | No equivalent |
+| plugin options (`jest: { ... }`) | No equivalent; `plugins` turns a plugin on or off |
+| JSDoc `@public` | JSDoc `@public` |
+
+### Command line
+
+| Knip | prunr |
+|---|---|
+| `knip` | `prunr check` |
+| `knip --production` | `prunr check --production` |
+| `knip --fix` | `prunr fix` (`--dry-run` to see the changes first) |
+| `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
+| the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
+| `--workspace` | No equivalent: the whole repository is checked |
+| `--include`, `--exclude` | No equivalent |
+| `--cache`, `--watch` | No equivalent |
+
+### Issue types
+
+| Knip | prunr |
+|---|---|
+| `files` | `unused-file` |
+| `dependencies`, `devDependencies` | `unused-dependency`; a package in `dependencies` that only tests use is `misplaced-dependency` |
+| `optionalPeerDependencies` | No equivalent |
+| `unlisted` | `missing-dependency` |
+| `binaries` | `missing-binary` |
+| `unresolved` | `unresolved-require` (a warning) |
+| `exports`, `types` | `unused-export` (types, interfaces and enums included) |
+| `nsExports`, `nsTypes` | No separate finding: a module passed along or read by a computed key counts as used as a whole |
+| `enumMembers` | `unused-enum-member` |
+| `classMembers` | `unused-class-member` (only in an application, not in a published package) |
+| `duplicates` | `duplicate-export` |
+
+prunr also reports `unused-import`, `circular-import`, `unused-ignore` and `unparsed-file`. Each
+one is described in [Findings](checks.md).
+
+## What changes in behavior
+
+Expect fewer files and exports than Knip reports. Most of the gap is on purpose. In the
+[benchmark](../../benchmark.md), every finding that only Knip reports was classified (none was
+left without a category, [roadmap item 33](../../roadmap/33-knip-only-triage.md)).
+
+- **Test fixtures are not reported.** Files in a fixtures folder inside a test folder
+  (`test/fixtures/`, `__tests__/__fixtures__/`, `test/samples/`) are data the tests read: what they
+  import counts as a use, but nothing in them is reported. In the benchmark, 19,996 of the files
+  only Knip reports are in such a folder.
+- **Exports used in their own file are not reported.** In the benchmark, 997 of the exports only
+  Knip reports. `prunr why file:export` says when an export is used in its own file.
+- **The exports of an entry are its interface,** and are not reported (233 in the benchmark).
+- **When in doubt, the whole module counts as used.** A module passed along or read by a computed
+  key (`ErrorCodeToName[code]`) keeps all its exports alive (3,817 in the benchmark, mostly the
+  constant tables of mysql and mysql2). It is better to let a dead export through than to report
+  a live one.
+- **CommonJS is read as it is written.** Each key of `module.exports = { a, b: fn, c() {} }` is an
+  export, and `const x = require("./x")` followed by `x.name` uses `name`. Knip treats such an
+  object as a single default export. In the benchmark, 713 exports only Knip reports are used by
+  name this way.
+- **Tool configs are read as text, never executed.** Knip loads tool configs by executing them,
+  and in 7 projects of the benchmark it stopped on an error while loading one (ESLint, Vite,
+  tRPC, TanStack Query, Excalidraw, browserify, markdown-it). prunr reads only literal values; a
+  config built at runtime falls back to the tool's defaults, and you cover the rest with
+  `entries.test`.
+- **Installed dependencies.** In 8 projects of the benchmark the install failed, and Knip does not
+  run without the dependencies; prunr ran on all 100. Some checks do read `node_modules`:
+  `missing-binary`, the `bin` field of a package and peer dependencies.
+- **Tests do not keep code alive.** What only the tests use is reported with
+  `(only tests use it)` (`"testOnly": true` in the JSON). `prunr fix` leaves these alone.
+- **`.d.ts` files are not in the graph,** so they are never reported.
+- **Test runners Knip does not know.** In the benchmark, 5,337 files only Knip reports are test
+  files a runner runs (borp, the Mocha of node-redis, tsd).
+
+## Speed
+
+On the 85 benchmark projects where both ran, on a 32-core Linux machine, with Knip 5 run through
+`npx` (its time includes Node's startup):
+
+| Project | prunr | Knip |
+|---|---|---|
+| webpack | 1.14 s | 6.86 s |
+| date-fns | 0.10 s | 4.75 s |
+| mongoose | 0.03 s | 2.93 s |
+| rollup | 0.33 s | 2.51 s |
+| express | 0.01 s | 1.75 s |
+
+Most projects take 0.01 to 0.03 s with prunr. On a private monorepo of 13,000 files, outside the
+benchmark, the check takes 0.6 s. The full table is in the [benchmark](../../benchmark.md).
+
+## Agreement
+
+On the same 85 projects, adding them all up:
+
+| | Both | Only prunr | Only Knip |
+|---|---|---|---|
+| Unused files | 20,951 | 840 | 26,039 |
+| Unused exports | 193 | 104 | 5,983 |
+| Unused dependencies | 511 | 135 | 455 |
+
+The 102 exports only prunr reports were checked one by one
+([roadmap item 23](../../roadmap/23-validation-corpus.md)). Of the 455 dependencies only Knip
+reports, 432 are imported by a file of the package (in the npm CLI, the workspaces Knip does not
+read) and 23 are types, scripts and peers of a used package.

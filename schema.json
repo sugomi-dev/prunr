@@ -18,6 +18,9 @@
     "dependencies": {
       "$ref": "#/$defs/Dependencies"
     },
+    "exports": {
+      "$ref": "#/$defs/Exports"
+    },
     "plugins": {
       "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after.",
       "type": "object",
@@ -90,6 +93,18 @@
             "type": "string"
           },
           "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "Exports": {
+      "description": "How the export checks treat exports.",
+      "type": "object",
+      "properties": {
+        "reportUsedInFile": {
+          "description": "Report an export that only its own file uses (`export const a = 1; f(a)`): the value is\nused, but the `export` is not. Off by default. `prunr fix` leaves these alone.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false

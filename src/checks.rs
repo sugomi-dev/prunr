@@ -479,7 +479,8 @@ fn unused_exports(
             .map(|name| vec![name.clone()])
             .collect();
         for export in &facts.exports {
-            let alive = entry || export.used_internally || used_by(&live_uses, &export.path);
+            let internal = export.used_internally && !project.report_used_in_file;
+            let alive = entry || internal || used_by(&live_uses, &export.path);
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);

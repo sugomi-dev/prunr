@@ -23,6 +23,8 @@ pub struct Config {
     pub entries: Entries,
     #[serde(default)]
     pub dependencies: Dependencies,
+    #[serde(default)]
+    pub exports: Exports,
     /// Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:
     /// each one is turned on by the package it is named after.
     #[serde(default)]
@@ -75,6 +77,16 @@ pub struct Dependencies {
     /// the `scripts` of `package.json` show (a plugin named in another tool's config file).
     #[serde(default)]
     pub ignore: Vec<String>,
+}
+
+/// How the export checks treat exports.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Exports {
+    /// Report an export that only its own file uses (`export const a = 1; f(a)`): the value is
+    /// used, but the `export` is not. Off by default. `prunr fix` leaves these alone.
+    #[serde(default)]
+    pub report_used_in_file: bool,
 }
 
 /// The JSON Schema of `prunr.json`.
@@ -216,6 +228,26 @@ mod tests {
         );
         let error = Config::load(dir.path()).unwrap_err().to_string();
         assert!(error.contains("unknown variant `warning`"), "{error}");
+    }
+
+    #[test]
+    fn exports_used_in_their_file_are_not_reported_unless_asked() {
+        let dir = project(r#"{ "entries": { "production": [] } }"#);
+        assert!(
+            !Config::load(dir.path())
+                .unwrap()
+                .exports
+                .report_used_in_file
+        );
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "exports": { "reportUsedInFile": true } }"#,
+        );
+        assert!(
+            Config::load(dir.path())
+                .unwrap()
+                .exports
+                .report_used_in_file
+        );
     }
 
     #[test]

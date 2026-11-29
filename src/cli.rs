@@ -357,6 +357,7 @@ fn graph(
 ) -> Result<(Project, BTreeSet<FileId>, BTreeSet<FileId>), String> {
     let mut project = Project::load_with(root, &config.plugins).map_err(|e| e.to_string())?;
     project.ignore_packages(&config.dependencies.ignore);
+    project.report_used_in_file = config.exports.report_used_in_file;
     let mut production = project.entries(&config.entries.production)?;
     production.extend(project.production_files.iter().cloned());
     let mut tests = project.entries(&config.entries.test)?;

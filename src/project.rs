@@ -35,6 +35,8 @@ pub struct Project {
     pub parsed: usize,
     /// The entries of the pnpm catalogs no `package.json` of the repository takes.
     pub unused_catalog: Vec<crate::catalog::Entry>,
+    /// Whether an export only its own file uses is reported (`exports.reportUsedInFile`).
+    pub report_used_in_file: bool,
 }
 
 /// One package of the repository and what it declares and uses outside its files.
@@ -1076,6 +1078,7 @@ impl Project {
         let mut root_entries = package_entries(&resolver, &root, "", &manifests[0], &paths);
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
+            report_used_in_file: false,
             unused_catalog,
             vendored: vendored(&root),
             nested_declared,

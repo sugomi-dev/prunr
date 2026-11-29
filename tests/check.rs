@@ -121,6 +121,24 @@ fn lsp_serves_an_editor_on_stdio_until_it_exits() {
 }
 
 #[test]
+fn a_pnpm_catalog_entry_no_package_json_names_is_unused() {
+    let run = check("pnpm-catalog");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-catalog-entry  lodash\n\
+         unused-catalog-entry  react (catalog legacy)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let run = prunr("pnpm-catalog", &["check", "--github"]);
+    assert!(
+        run.stdout.contains("::error file=pnpm-workspace.yaml,line=6,title=unused-catalog-entry::lodash"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);

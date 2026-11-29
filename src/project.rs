@@ -66,6 +66,9 @@ pub struct Workspace {
     /// The binaries its scripts run that only an installed package it does not declare
     /// provides, as `(script, binary, package)`.
     pub undeclared_binaries: BTreeSet<(String, String, String)>,
+    /// Its peer dependencies that `peerDependenciesMeta` marks optional: whoever installs it
+    /// may not have them.
+    pub optional_peers: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -155,6 +158,8 @@ struct Manifest {
     dev_dependencies: BTreeMap<String, serde_json::Value>,
     peer_dependencies: BTreeMap<String, serde_json::Value>,
     optional_dependencies: BTreeMap<String, serde_json::Value>,
+    /// The peer dependencies `peerDependenciesMeta` marks optional.
+    optional_peers: BTreeSet<String>,
     scripts: BTreeMap<String, String>,
     /// The files of its `bin`: the commands it installs.
     bin: Vec<String>,
@@ -208,6 +213,10 @@ impl Manifest {
             dev_dependencies: map("devDependencies"),
             peer_dependencies: map("peerDependencies"),
             optional_dependencies: map("optionalDependencies"),
+            optional_peers: map("peerDependencies")
+                .into_keys()
+                .filter(|peer| value["peerDependenciesMeta"][peer]["optional"] == true)
+                .collect(),
             scripts: map("scripts")
                 .into_iter()
                 .filter_map(|(name, script)| Some((name, script.as_str()?.to_string())))
@@ -1067,6 +1076,7 @@ impl Project {
                 production_packages: plugins.production_packages,
                 peers: peers(&installed),
                 undeclared_binaries,
+                optional_peers: manifest.optional_peers.clone(),
             });
         }
         // Like the setup files a config names statically, they are test code the tool loads.

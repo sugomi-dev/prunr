@@ -68,6 +68,7 @@ const KNIP_ISSUES: &[(&str, &str)] = &[
     ("classMembers", "unused-class-member"),
     ("duplicates", "duplicate-export"),
     ("catalog", "unused-catalog-entry"),
+    ("optionalPeerDependencies", "optional-peer-import"),
 ];
 
 /// The Knip config of the project and the file it is in, read without running it.
@@ -435,18 +436,17 @@ mod tests {
                 },
                 "dependencies": { "ignore": ["left-pad"] },
                 "ignore": ["dist/**"],
-                "rules": { "unused-dependency": "warn", "unused-type": "off" }
+                "rules": {
+                    "optional-peer-import": "off",
+                    "unused-dependency": "warn",
+                    "unused-type": "off"
+                }
             })
         );
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            [
-                "entry !src/gen/**",
-                "rules.files",
-                "rules.optionalPeerDependencies"
-            ]
-            .map(String::from)
+            ["entry !src/gen/**", "rules.files"].map(String::from)
         );
     }
 

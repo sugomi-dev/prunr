@@ -118,6 +118,10 @@ const RULES: &[(&str, &str)] = &[
         "unused-catalog-entry",
         "A catalog of pnpm-workspace.yaml names a package no package.json takes.",
     ),
+    (
+        "optional-peer-import",
+        "Production code imports a package declared only as an optional peer dependency.",
+    ),
     ("circular-import", "There is an import cycle."),
     ("unresolved-require", "A require prunr cannot follow."),
     ("unparsed-file", "A file the graph reaches does not parse."),
@@ -302,7 +306,8 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
         Finding::MissingBinary {
             script, workspace, ..
         } => manifest(script, workspace),
-        Finding::MissingDependency { file, package } => {
+        Finding::MissingDependency { file, package }
+        | Finding::OptionalPeerImport { file, package } => {
             let line = facts(file)
                 .require_lines
                 .iter()
@@ -446,6 +451,10 @@ fn describe(finding: &Finding) -> (&'static str, String) {
                 Some(catalog) => format!("{package} (catalog {catalog})"),
                 None => package.clone(),
             },
+        ),
+        Finding::OptionalPeerImport { file, package } => (
+            "optional-peer-import",
+            format!("{file}: {package}, an optional peer dependency"),
         ),
         Finding::CircularImport { cycle } => ("circular-import", cycle.join(" -> ")),
         Finding::UnresolvedRequire { file, specifier } => {

@@ -100,6 +100,9 @@ pub enum Finding {
     },
     /// Required, but declared in no dependency field of `package.json`.
     MissingDependency { file: FileId, package: String },
+    /// Production code requires a package its `package.json` declares only as an optional peer
+    /// dependency: whoever installs the package may not have it. A warning.
+    OptionalPeerImport { file: FileId, package: String },
     /// A cycle, from its first file back to it.
     CircularImport { cycle: Vec<FileId> },
     /// A require the graph cannot follow. A warning: it does not fail the check.
@@ -123,6 +126,7 @@ pub const KINDS: &[&str] = &[
     "missing-binary",
     "unused-catalog-entry",
     "missing-dependency",
+    "optional-peer-import",
     "circular-import",
     "unresolved-require",
     "unparsed-file",
@@ -138,7 +142,9 @@ impl Finding {
     pub fn is_warning(&self) -> bool {
         matches!(
             self,
-            Self::UnresolvedRequire { .. } | Self::UnparsedFile { .. }
+            Self::UnresolvedRequire { .. }
+                | Self::UnparsedFile { .. }
+                | Self::OptionalPeerImport { .. }
         )
     }
 
@@ -167,9 +173,10 @@ impl Finding {
             Self::MissingBinary { .. } => 10,
             Self::UnusedCatalogEntry { .. } => 11,
             Self::MissingDependency { .. } => 12,
-            Self::CircularImport { .. } => 13,
-            Self::UnresolvedRequire { .. } => 14,
-            Self::UnparsedFile { .. } => 15,
+            Self::OptionalPeerImport { .. } => 13,
+            Self::CircularImport { .. } => 14,
+            Self::UnresolvedRequire { .. } => 15,
+            Self::UnparsedFile { .. } => 16,
         };
         KINDS[index]
     }
@@ -187,6 +194,7 @@ impl Finding {
             | Self::UnusedImport { file, .. }
             | Self::UnusedIgnore { file, .. }
             | Self::MissingDependency { file, .. }
+            | Self::OptionalPeerImport { file, .. }
             | Self::UnresolvedRequire { file, .. }
             | Self::UnparsedFile { file, .. } => vec![file],
             Self::UnusedDependency { .. }
@@ -222,6 +230,19 @@ pub fn check(
     }
     unused_exports(project, production, &live, &tested, &mut findings);
     dependencies(project, &live, &tested, &mut findings);
+    for id in &live {
+        let workspace = &project.workspaces[project.workspace_of(id)];
+        for package in &project.files[id].packages {
+            if workspace.optional_peers.contains(package)
+                && !workspace.dependencies.contains(package)
+            {
+                findings.push(Finding::OptionalPeerImport {
+                    file: id.clone(),
+                    package: package.clone(),
+                });
+            }
+        }
+    }
     findings.extend(
         project
             .unused_catalog
@@ -269,6 +290,7 @@ pub fn check(
         | Finding::UnusedImport { file, .. }
         | Finding::UnusedIgnore { file, .. }
         | Finding::MissingDependency { file, .. }
+        | Finding::OptionalPeerImport { file, .. }
         | Finding::UnresolvedRequire { file, .. }
         | Finding::UnparsedFile { file, .. } => !in_test_fixture(file),
         Finding::UnusedDependency { .. }
@@ -317,6 +339,7 @@ pub fn in_production(
         Finding::UnusedImport { file, .. }
         | Finding::UnusedIgnore { file, .. }
         | Finding::MissingDependency { file, .. }
+        | Finding::OptionalPeerImport { file, .. }
         | Finding::UnresolvedRequire { file, .. }
         | Finding::UnparsedFile { file, .. } => live.contains(file),
         Finding::CircularImport { cycle } => cycle.iter().all(|file| live.contains(file)),
@@ -922,6 +945,10 @@ mod tests {
                 file: file(),
                 package: package(),
             },
+            Finding::OptionalPeerImport {
+                file: file(),
+                package: package(),
+            },
             Finding::CircularImport {
                 cycle: vec![file(), "b.js".into(), file()],
             },
@@ -947,13 +974,13 @@ mod tests {
     #[test]
     fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
         let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
-        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 3, 1, 1]);
+        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 3, 1, 1]);
     }
 
     #[test]
     fn rules_make_a_kind_a_warning_or_an_error() {
         let findings = every_kind();
-        let (cycle, unparsed) = (&findings[13], &findings[15]);
+        let (cycle, unparsed) = (&findings[14], &findings[16]);
         let none = Rules::new();
         assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
         let rules: Rules = [

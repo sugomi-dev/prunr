@@ -37,6 +37,10 @@ pub struct Config {
     /// fails the check, `warn` is reported without failing it, and `off` is not reported.
     #[serde(default)]
     pub rules: Rules,
+    /// The options of a package of the monorepo, by its folder (`packages/api`): its paths and
+    /// globs are relative to it, and its ignored dependencies are ignored only in it.
+    #[serde(default)]
+    pub workspaces: std::collections::BTreeMap<String, Workspace>,
     /// The baseline file, relative to the root: findings the project already had. They do not
     /// fail the check, and `prunr baseline` rewrites the file.
     pub baseline: Option<String>,
@@ -50,6 +54,31 @@ pub struct Entries {
     pub production: Vec<String>,
     /// Test code. It is never reported, and what only it reaches is dead in production. Jest and
     /// Vitest find their own test files; list here what they do not (helpers, mocks).
+    #[serde(default)]
+    pub test: Vec<String>,
+}
+
+/// The options of one package of the monorepo.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Workspace {
+    #[serde(default)]
+    pub entries: WorkspaceEntries,
+    /// Its files whose findings are never reported.
+    #[serde(default)]
+    pub ignore: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Dependencies,
+}
+
+/// The entries of a package of the monorepo, relative to its folder.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceEntries {
+    /// Where its program starts.
+    #[serde(default)]
+    pub production: Vec<String>,
+    /// Its test code.
     #[serde(default)]
     pub test: Vec<String>,
 }
@@ -113,6 +142,35 @@ impl std::fmt::Display for ConfigError {
 }
 
 impl Config {
+    /// The patterns of the root and of each workspace, those of a workspace under its folder.
+    fn patterns(&self, root: &[String], of: impl Fn(&Workspace) -> &Vec<String>) -> Vec<String> {
+        let mut patterns = root.to_vec();
+        for (dir, workspace) in &self.workspaces {
+            let dir = dir.trim_end_matches('/');
+            patterns.extend(
+                of(workspace)
+                    .iter()
+                    .map(|p| format!("{dir}/{}", p.trim_start_matches("./"))),
+            );
+        }
+        patterns
+    }
+
+    /// The production entries, the workspaces' included.
+    pub fn production_entries(&self) -> Vec<String> {
+        self.patterns(&self.entries.production, |w| &w.entries.production)
+    }
+
+    /// The test entries, the workspaces' included.
+    pub fn test_entries(&self) -> Vec<String> {
+        self.patterns(&self.entries.test, |w| &w.entries.test)
+    }
+
+    /// The files whose findings are not reported, the workspaces' included.
+    pub fn ignored_files(&self) -> Vec<String> {
+        self.patterns(&self.ignore, |w| &w.ignore)
+    }
+
     /// Reads and validates `prunr.json` at `root`.
     pub fn load(root: &Path) -> Result<Self, ConfigError> {
         let path = root.join(FILE_NAME);
@@ -247,6 +305,27 @@ mod tests {
                 .unwrap()
                 .exports
                 .report_used_in_file
+        );
+    }
+
+    #[test]
+    fn the_paths_of_a_workspace_are_under_its_folder() {
+        let dir = project(
+            r#"{ "entries": { "production": ["main.js"], "test": ["t/**"] }, "ignore": ["gen/**"],
+                 "workspaces": { "packages/a/": { "entries": { "production": ["./cli.js"], "test": ["test/**"] }, "ignore": ["x.js"] }, "packages/b": {} } }"#,
+        );
+        let config = Config::load(dir.path()).unwrap();
+        assert_eq!(
+            config.production_entries(),
+            ["main.js", "packages/a/cli.js"]
+        );
+        assert_eq!(config.test_entries(), ["t/**", "packages/a/test/**"]);
+        assert_eq!(config.ignored_files(), ["gen/**", "packages/a/x.js"]);
+        assert!(
+            config.workspaces["packages/b"]
+                .dependencies
+                .ignore
+                .is_empty()
         );
     }
 

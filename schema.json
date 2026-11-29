@@ -44,6 +44,13 @@
         "$ref": "#/$defs/Severity"
       }
     },
+    "workspaces": {
+      "description": "The options of a package of the monorepo, by its folder (`packages/api`): its paths and\nglobs are relative to it, and its ignored dependencies are ignored only in it.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Workspace"
+      }
+    },
     "baseline": {
       "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file.",
       "type": [
@@ -128,6 +135,50 @@
           "const": "off"
         }
       ]
+    },
+    "Workspace": {
+      "description": "The options of one package of the monorepo.",
+      "type": "object",
+      "properties": {
+        "entries": {
+          "$ref": "#/$defs/WorkspaceEntries"
+        },
+        "ignore": {
+          "description": "Its files whose findings are never reported.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "dependencies": {
+          "$ref": "#/$defs/Dependencies"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkspaceEntries": {
+      "description": "The entries of a package of the monorepo, relative to its folder.",
+      "type": "object",
+      "properties": {
+        "production": {
+          "description": "Where its program starts.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "test": {
+          "description": "Its test code.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

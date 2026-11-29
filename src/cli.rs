@@ -217,7 +217,7 @@ pub(crate) fn analysis(root: &Path, kinds: &Kinds) -> Result<Analysis, String> {
         None => Vec::new(),
     };
     {
-        let keep = reported(&config, kinds, project.matching(&config.ignore)?);
+        let keep = reported(&config, kinds, project.matching(&config.ignored_files())?);
         findings.retain(&keep);
         known.retain(&keep);
     }
@@ -281,7 +281,11 @@ fn fix_command(
     let mut fixed_any = false;
     for _ in 0..FIX_ROUNDS {
         let (project, mut findings) = analyze(root, &config)?;
-        findings.retain(reported(&config, kinds, project.matching(&config.ignore)?));
+        findings.retain(reported(
+            &config,
+            kinds,
+            project.matching(&config.ignored_files())?,
+        ));
         let fresh = baseline::diff(findings, &known).fresh;
         let plan = crate::fix::plan(&project, &fresh);
         if plan.fixed.is_empty() {
@@ -311,7 +315,7 @@ fn fix_command(
         let _ = writeln!(out);
     }
     let (project, mut findings) = analyze(root, &config)?;
-    let keep = reported(&config, kinds, project.matching(&config.ignore)?);
+    let keep = reported(&config, kinds, project.matching(&config.ignored_files())?);
     findings.retain(&keep);
     let diff = baseline::diff(
         findings,
@@ -357,10 +361,19 @@ fn graph(
 ) -> Result<(Project, BTreeSet<FileId>, BTreeSet<FileId>), String> {
     let mut project = Project::load_with(root, &config.plugins).map_err(|e| e.to_string())?;
     project.ignore_packages(&config.dependencies.ignore);
+    for (dir, workspace) in &config.workspaces {
+        let dir = dir.trim_end_matches('/');
+        if !project.ignore_packages_in(dir, &workspace.dependencies.ignore) {
+            return Err(format!(
+                "unknown workspace `{dir}` in {}",
+                crate::config::FILE_NAME
+            ));
+        }
+    }
     project.report_used_in_file = config.exports.report_used_in_file;
-    let mut production = project.entries(&config.entries.production)?;
+    let mut production = project.entries(&config.production_entries())?;
     production.extend(project.production_files.iter().cloned());
-    let mut tests = project.entries(&config.entries.test)?;
+    let mut tests = project.entries(&config.test_entries())?;
     tests.extend(project.test_files.iter().cloned());
     Ok((project, production, tests))
 }

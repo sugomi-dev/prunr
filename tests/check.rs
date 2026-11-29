@@ -189,7 +189,10 @@ fn a_workspace_has_its_own_entries_ignored_files_and_ignored_dependencies() {
     .unwrap();
     let run = run_in(dir.path(), &["check"]);
     assert_eq!(run.code, 2);
-    assert_eq!(run.stderr, "error: unknown workspace `packages/c` in prunr.json\n");
+    assert_eq!(
+        run.stderr,
+        "error: unknown workspace `packages/c` in prunr.json\n"
+    );
 }
 
 #[test]

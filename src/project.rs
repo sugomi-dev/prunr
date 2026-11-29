@@ -1110,6 +1110,31 @@ impl Project {
     }
 
     /// Leaves `packages` out of every dependency check.
+    /// Leaves `packages` out of the dependency checks of the package of the repository in
+    /// `dir` only. False when no package is there.
+    pub fn ignore_packages_in(&mut self, dir: &str, packages: &[String]) -> bool {
+        let Some(index) = self.workspaces.iter().position(|w| w.dir == dir) else {
+            return false;
+        };
+        let workspace = &mut self.workspaces[index];
+        for package in packages {
+            workspace.dependencies.remove(package);
+            workspace.dev_dependencies.remove(package);
+            workspace.declared_packages.remove(package);
+        }
+        let ids: Vec<FileId> = self
+            .files
+            .keys()
+            .filter(|id| self.workspace_of(id) == index)
+            .cloned()
+            .collect();
+        for id in ids {
+            let file = self.files.get_mut(&id).expect("the file exists");
+            file.packages.retain(|package| !packages.contains(package));
+        }
+        true
+    }
+
     pub fn ignore_packages(&mut self, packages: &[String]) {
         for package in packages {
             for workspace in &mut self.workspaces {

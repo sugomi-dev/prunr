@@ -4,7 +4,7 @@
     "packages/a": {
       "entries": { "production": ["src/cli.js"] },
       "ignore": ["src/gen/**"],
-      "dependencies": { "ignore": ["left-pad"] }
+      "dependencies": { "ignore": ["left-pad", "undeclared-thing"] }
     }
   }
 }

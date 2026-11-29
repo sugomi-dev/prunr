@@ -75,6 +75,10 @@ const RULES: &[(&str, &str)] = &[
     ("unused-file", "No production entry reaches the file."),
     ("unused-export", "No production code uses the export."),
     (
+        "unused-type",
+        "No production code uses the exported type or interface.",
+    ),
+    (
         "unused-enum-member",
         "No production code reads the member of the exported enum.",
     ),
@@ -267,6 +271,7 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
             (file.clone(), None)
         }
         Finding::UnusedExport { file, symbol, .. }
+        | Finding::UnusedType { file, symbol, .. }
         | Finding::UnusedEnumMember { file, symbol, .. }
         | Finding::UnusedClassMember { file, symbol, .. } => {
             let path: Vec<String> = symbol.split('.').map(str::to_string).collect();
@@ -346,6 +351,9 @@ fn note(finding: &Finding) -> &'static str {
         | Finding::UnusedExport {
             test_only: true, ..
         }
+        | Finding::UnusedType {
+            test_only: true, ..
+        }
         | Finding::UnusedEnumMember {
             test_only: true, ..
         }
@@ -376,6 +384,7 @@ fn describe(finding: &Finding) -> (&'static str, String) {
         Finding::UnusedExport { file, symbol, .. } => {
             ("unused-export", format!("{file}: {symbol}"))
         }
+        Finding::UnusedType { file, symbol, .. } => ("unused-type", format!("{file}: {symbol}")),
         Finding::UnusedEnumMember { file, symbol, .. } => {
             ("unused-enum-member", format!("{file}: {symbol}"))
         }

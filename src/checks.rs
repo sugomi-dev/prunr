@@ -29,6 +29,14 @@ pub enum Finding {
         #[serde(rename = "testOnly", default, skip_serializing_if = "is_false")]
         test_only: bool,
     },
+    /// An exported type alias or interface that no production file uses, and neither does its
+    /// own file. With `test_only`, tests do.
+    UnusedType {
+        file: FileId,
+        symbol: String,
+        #[serde(rename = "testOnly", default, skip_serializing_if = "is_false")]
+        test_only: bool,
+    },
     /// A member of an exported enum that no production file reads, and neither does its own
     /// file. With `test_only`, tests do.
     UnusedEnumMember {
@@ -96,6 +104,7 @@ pub enum Finding {
 pub const KINDS: &[&str] = &[
     "unused-file",
     "unused-export",
+    "unused-type",
     "unused-enum-member",
     "unused-class-member",
     "duplicate-export",
@@ -138,18 +147,19 @@ impl Finding {
         let index = match self {
             Self::UnusedFile { .. } => 0,
             Self::UnusedExport { .. } => 1,
-            Self::UnusedEnumMember { .. } => 2,
-            Self::UnusedClassMember { .. } => 3,
-            Self::DuplicateExport { .. } => 4,
-            Self::UnusedImport { .. } => 5,
-            Self::UnusedIgnore { .. } => 6,
-            Self::UnusedDependency { .. } => 7,
-            Self::MisplacedDependency { .. } => 8,
-            Self::MissingBinary { .. } => 9,
-            Self::MissingDependency { .. } => 10,
-            Self::CircularImport { .. } => 11,
-            Self::UnresolvedRequire { .. } => 12,
-            Self::UnparsedFile { .. } => 13,
+            Self::UnusedType { .. } => 2,
+            Self::UnusedEnumMember { .. } => 3,
+            Self::UnusedClassMember { .. } => 4,
+            Self::DuplicateExport { .. } => 5,
+            Self::UnusedImport { .. } => 6,
+            Self::UnusedIgnore { .. } => 7,
+            Self::UnusedDependency { .. } => 8,
+            Self::MisplacedDependency { .. } => 9,
+            Self::MissingBinary { .. } => 10,
+            Self::MissingDependency { .. } => 11,
+            Self::CircularImport { .. } => 12,
+            Self::UnresolvedRequire { .. } => 13,
+            Self::UnparsedFile { .. } => 14,
         };
         KINDS[index]
     }
@@ -160,6 +170,7 @@ impl Finding {
             Self::CircularImport { cycle } => cycle.iter().collect(),
             Self::UnusedFile { file, .. }
             | Self::UnusedExport { file, .. }
+            | Self::UnusedType { file, .. }
             | Self::UnusedEnumMember { file, .. }
             | Self::UnusedClassMember { file, .. }
             | Self::DuplicateExport { file, .. }
@@ -231,6 +242,7 @@ pub fn check(
         Finding::CircularImport { cycle } => !cycle.iter().all(|file| in_test_fixture(file)),
         Finding::UnusedFile { file, .. }
         | Finding::UnusedExport { file, .. }
+        | Finding::UnusedType { file, .. }
         | Finding::UnusedEnumMember { file, .. }
         | Finding::UnusedClassMember { file, .. }
         | Finding::DuplicateExport { file, .. }
@@ -276,6 +288,7 @@ pub fn in_production(
     move |finding| match finding {
         Finding::UnusedFile { .. }
         | Finding::UnusedExport { .. }
+        | Finding::UnusedType { .. }
         | Finding::UnusedEnumMember { .. }
         | Finding::UnusedClassMember { .. }
         | Finding::DuplicateExport { .. }
@@ -459,17 +472,24 @@ fn unused_exports(
             } else if ignore.is_none() {
                 let (file, symbol) = (id.clone(), export.path.join("."));
                 let test_only = used_by(&test_uses, &export.path);
-                findings.push(match facts.enum_members.contains(&export.path) {
-                    true => Finding::UnusedEnumMember {
+                findings.push(if facts.enum_members.contains(&export.path) {
+                    Finding::UnusedEnumMember {
                         file,
                         symbol,
                         test_only,
-                    },
-                    false => Finding::UnusedExport {
+                    }
+                } else if facts.types.contains(&export.path) {
+                    Finding::UnusedType {
                         file,
                         symbol,
                         test_only,
-                    },
+                    }
+                } else {
+                    Finding::UnusedExport {
+                        file,
+                        symbol,
+                        test_only,
+                    }
                 });
             }
         }
@@ -830,6 +850,11 @@ mod tests {
                 symbol: symbol(),
                 test_only: false,
             },
+            Finding::UnusedType {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
             Finding::UnusedEnumMember {
                 file: file(),
                 symbol: symbol(),
@@ -896,13 +921,13 @@ mod tests {
     #[test]
     fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
         let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
-        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 3, 1, 1]);
+        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 3, 1, 1]);
     }
 
     #[test]
     fn rules_make_a_kind_a_warning_or_an_error() {
         let findings = every_kind();
-        let (cycle, unparsed) = (&findings[11], &findings[13]);
+        let (cycle, unparsed) = (&findings[12], &findings[14]);
         let none = Rules::new();
         assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
         let rules: Rules = [

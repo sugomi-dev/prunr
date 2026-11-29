@@ -691,9 +691,9 @@ fn a_typescript_project_is_read_like_the_compiler_resolves_it() {
         run.stdout,
         "unused-export         src/format.ts: unusedFormat\n\
          unused-export         src/math.ts: sub\n\
-         unused-export         src/types.ts: Unused\n\
          unused-export         src/ui/button.tsx: IconButton\n\
          unused-export         src/ui/card.tsx: Card\n\
+         unused-type           src/types.ts: Unused\n\
          unused-dependency     @types/express\n\
          \n\
          errors: 6, warnings: 0\n"

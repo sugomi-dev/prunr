@@ -44,6 +44,11 @@ pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
                 symbol,
                 test_only: false,
             }
+            | Finding::UnusedType {
+                file,
+                symbol,
+                test_only: false,
+            }
             | Finding::UnusedEnumMember {
                 file,
                 symbol,

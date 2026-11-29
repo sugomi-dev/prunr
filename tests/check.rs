@@ -153,7 +153,21 @@ fn exports_used_only_in_their_file_are_reported_when_the_config_asks_and_never_f
         run.stdout,
         "unused-export         src/lib.mjs: local\n\nerrors: 1, warnings: 0\n"
     );
-    assert_eq!(read(dir.path(), "src/lib.mjs"), "export const used = 1;\nexport const local = 2;\nconsole.log(local);\n");
+    assert_eq!(
+        read(dir.path(), "src/lib.mjs"),
+        "export const used = 1;\nexport const local = 2;\nconsole.log(local);\n"
+    );
+}
+
+#[test]
+fn production_code_that_imports_an_optional_peer_dependency_is_warned() {
+    let run = check("optional-peers");
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "optional-peer-import  src/index.js: pg, an optional peer dependency (warning)\n\
+         \nerrors: 0, warnings: 1\n"
+    );
 }
 
 #[test]

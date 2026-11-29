@@ -48,6 +48,7 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 43. [`rules`, `ignore`, `--include` e `--exclude`](43-rules-and-ignore.md)
 - [x] 44. [Language server](44-language-server.md)
 - [x] 45. [Guia em inglês e migração do Knip](45-english-guide.md)
+- [x] 46. [O resto da paridade com o Knip](46-knip-parity-rest.md)
 
 ## Fase 1: credibilidade (concluída)
 
@@ -102,6 +103,8 @@ O que quem migra do Knip sente falta, para a troca não custar configuração ne
   ([43](43-rules-and-ignore.md)).
 - [x] `prunr lsp`, um language server para editores ([44](44-language-server.md)).
 - [x] O guia em inglês e a página de migração do Knip ([45](45-english-guide.md)).
+- [x] Peers opcionais, exports usados no próprio arquivo, opções por pacote, `fix --format` e a
+  extensão do VS Code ([46](46-knip-parity-rest.md)).
 
 ## Depois
 

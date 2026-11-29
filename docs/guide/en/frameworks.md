@@ -211,8 +211,8 @@ resolved, and `#imports`, `#app`, `#components`... are modules Nuxt generates.
   `@rspack/cli`) count as used.
 - **Rsbuild** (`@rsbuild/core`): the values of `entry` in `rsbuild.config.*` are production
   entries.
-- **Wrangler:** the `main` of `wrangler.json` or `wrangler.jsonc` is a production entry.
-  `wrangler.toml` is not read: list its `main` in `entries.production`.
+- **Wrangler:** the `main` of `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` (the one at
+  the top of the file, not an `[env.x]` one) is a production entry.
 
 ## Astro
 

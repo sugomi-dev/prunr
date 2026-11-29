@@ -94,7 +94,7 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 | Command | What it does |
 |---|---|
 | `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--include`/`--exclude <kinds>` to pick the kinds of findings. |
-| `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--include`/`--exclude <kinds>` as in `check`. |
+| `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--include`/`--exclude <kinds>` as in `check`. |
 | `prunr why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
 | `prunr init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |
 | `prunr baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
@@ -120,6 +120,7 @@ findings, and `2` when it cannot run.
 | `missing-dependency` | The code imports a package `package.json` does not declare. |
 | `missing-binary` | A script runs a binary of a package `package.json` does not declare. |
 | `unused-catalog-entry` | A catalog of `pnpm-workspace.yaml` names a package no `package.json` takes. |
+| `optional-peer-import` | Warning: production code imports a package declared only as an optional peer dependency. |
 | `circular-import` | There is an import cycle. |
 | `unused-ignore` | A `prunr-ignore` comment that no longer ignores anything. |
 | `unresolved-require` | Warning: a `require` prunr cannot follow. |
@@ -161,7 +162,7 @@ does. See [CI and legacy code](docs/guide/en/ci.md).
 - [Monorepos](docs/guide/en/monorepos.md): how packages are found and checked.
 - [Ignoring in code](docs/guide/en/ignore.md): exports that are public on purpose.
 - [CI and legacy code](docs/guide/en/ci.md): annotations, `--since` and the baseline.
-- [Editors](docs/guide/en/editors.md): `prunr lsp` in Neovim, Helix and other editors.
+- [Editors](docs/guide/en/editors.md): `prunr lsp` in VS Code, Neovim, Helix and other editors.
 - [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `prunr init` translates, the
   options and findings side by side, and what changes in behavior.
 

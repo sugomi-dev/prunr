@@ -1,7 +1,7 @@
 # Editors
 
 `prunr lsp` is a language server: it speaks LSP over stdin and stdout, and any editor with an LSP
-client shows the findings as diagnostics, with no extension of its own.
+client shows the findings as diagnostics. In VS Code, a small extension only starts it.
 
 - **When it runs:** on start, and each time the editor opens or saves a file, the server runs the
   check on the whole project (unsaved changes do not count).
@@ -21,6 +21,13 @@ with none, the folder the server was started in. It needs the `prunr.json`.
 
 The command is `npx prunr lsp` (or the path to the binary). The examples below are a starting
 point: adjust the file types and the command to your project.
+
+## VS Code
+
+The extension in [`editors/vscode`](../../../editors/vscode/) only starts `prunr lsp` in a
+workspace with a `prunr.json`. It is not on the Marketplace yet: build the `.vsix` with
+`npx vsce package` in that folder and install it with "Extensions: Install from VSIX...". The
+`prunr.path` setting points to a binary; empty, it runs the project's prunr with `npx`.
 
 ## Neovim
 

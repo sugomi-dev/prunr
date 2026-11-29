@@ -29,3 +29,24 @@ each package. It finds the packages through each tool's declaration, adding up w
 - The entries of a published package (without `"private": true`), each subpath of `exports`, are
   its interface: their exports are not reported. This also applies to the root package. The entry
   of a private package is checked against the real uses from the other packages.
+
+## Options per package
+
+Each package can have its own options in the `workspaces` key of the root `prunr.json`, by its
+folder, with paths relative to it:
+
+```json
+{
+  "entries": { "production": [] },
+  "workspaces": {
+    "packages/api": {
+      "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
+      "ignore": ["src/gen/**"],
+      "dependencies": { "ignore": ["pg-native"] }
+    }
+  }
+}
+```
+
+The ignored dependencies of a package apply only in it: those in the root's `dependencies.ignore`
+apply in all of them.

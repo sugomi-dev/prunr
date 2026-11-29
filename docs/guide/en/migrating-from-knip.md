@@ -56,7 +56,7 @@ Everything else is listed, for you to decide. With this `knip.jsonc`:
   },
   "dependencies": { "ignore": ["left-pad"] },
   "ignore": ["dist/**"],
-  "rules": { "unused-type": "off", "unused-dependency": "warn" }
+  "rules": { "unused-type": "off", "unused-dependency": "warn", "optional-peer-import": "off" }
 }
 ```
 
@@ -64,7 +64,7 @@ and prints:
 
 ```console
 created prunr.json from knip.jsonc
-not translated (no equivalent in prunr): entry !src/gen/**, rules.optionalPeerDependencies
+not translated (no equivalent in prunr): entry !src/gen/**
 ```
 
 `prunr init` stops if a `prunr.json` already exists.
@@ -89,7 +89,7 @@ For each item in the "not translated" line:
   `// prunr-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
 - a negated `entry` pattern (`!src/gen/**`): there is no exclusion; list the entries you want
   instead.
-- `rules.<name>`: an issue type with no finding in prunr (`optionalPeerDependencies`), or a
+- `rules.<name>`: an issue type with no finding in prunr, or a
   severity that is not `error`, `warn` or `off`. The `rules` of a package in `workspaces` are
   listed as `workspaces.<folder>.rules`: in prunr, `rules` apply to the whole repository.
 - plugin options: there is no equivalent. A plugin can only be turned on or off, with the
@@ -161,8 +161,8 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `ignore` | `ignore` (the files stay in the graph; dependency findings are never ignored by it), or `/* prunr-ignore-file */` in the file |
 | `ignoreDependencies` | `dependencies.ignore` |
 | `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
-| `ignoreExportsUsedInFile` | Always on: an export used in its own file is never reported |
-| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `prunr init` moves each package's `entry` into `entries` |
+| `ignoreExportsUsedInFile` | On by default; `"exports": { "reportUsedInFile": true }` reports them, like Knip's default |
+| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `workspaces.<folder>` in `prunr.json` takes `entries`, `ignore` and `dependencies.ignore` per package; `prunr init` moves each package's `entry` into the root `entries` |
 | `rules` | `rules`, with `error`, `warn` and `off` per kind of finding, for the whole repository (`prunr init` translates the root ones) |
 | plugin options (`jest: { ... }`) | No equivalent; `plugins` turns a plugin on or off |
 | JSDoc `@public` | JSDoc `@public` |
@@ -174,12 +174,13 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `knip` | `prunr check` |
 | `knip --production` | `prunr check --production` |
 | `knip --fix` | `prunr fix` (`--dry-run` to see the changes first) |
+| `knip --fix --format` | `prunr fix --format` (Biome or Prettier, installed in `node_modules`) |
 | `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
 | the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
 | `--workspace` | No equivalent: the whole repository is checked |
 | `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
 | `--cache`, `--watch` | No equivalent |
-| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client; no VS Code extension ([Editors](editors.md)) |
+| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a VS Code extension in `editors/vscode`, not on the Marketplace yet ([Editors](editors.md)) |
 
 ### Issue types
 
@@ -187,7 +188,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 |---|---|
 | `files` | `unused-file` |
 | `dependencies`, `devDependencies` | `unused-dependency`; a package in `dependencies` that only tests use is `misplaced-dependency` |
-| `optionalPeerDependencies` | No equivalent |
+| `optionalPeerDependencies` | `optional-peer-import` (a warning) |
 | `unlisted` | `missing-dependency` |
 | `binaries` | `missing-binary` |
 | `unresolved` | `unresolved-require` (a warning) |

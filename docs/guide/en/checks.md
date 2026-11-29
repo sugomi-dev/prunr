@@ -18,6 +18,7 @@ that same graph.
 | `missing-dependency` | The file imports a package that no `package.json` above it declares: the package's, the root's, or a nested one with its own dependencies (a test harness in `tests/smoke/package.json`), the way Node looks in each folder above the file. Node built-in modules (`fs`, `node:fs`) and Bun's (`bun`, `bun:test`), specifiers with a scheme (`data:...`, `virtual:...`) and packages the repository versions in `node_modules` (a helper in `test/node_modules/`) do not count. |
 | `missing-binary` | A `package.json` script runs a binary (`eslint`, `c8`) that only an undeclared package provides: it is in `node_modules` as a dependency of another package, and can disappear with it. A command no installed package provides belongs to the system (`git`, `docker`) and does not count, nor does one a runner downloads (`npx x`, `pnpm dlx x`). Needs the dependencies installed. |
 | `unused-catalog-entry` | An entry of the `catalog:` (or of a named catalog under `catalogs:`) of `pnpm-workspace.yaml` that no `package.json` of the repository takes with `"catalog:"`, `"catalog:default"` or `"catalog:<name>"`, in any dependency field. Printed as `lodash`, or `react (catalog legacy)` in a named catalog, at the entry's line of `pnpm-workspace.yaml`. Left out by `--production`. |
+| `optional-peer-import` | Warning: production code imports a package that `package.json` declares only as an optional peer (`peerDependenciesMeta`), and not in `dependencies`: whoever installs the package may not have it. Printed as `src/index.js: pg, an optional peer dependency`, at the import's line. A guarded import (`try { require("pg") } catch {}`) is reported too: turn it off with `rules` if that is your case. |
 | `circular-import` | There is a `require` or `import` cycle. Each group of files in a cycle is reported once, by the shortest path. Type-only imports (`import type`) do not count: they disappear at compile time. |
 | `unparsed-file` | **Warning:** a file the graph reaches does not parse (a syntax error, or syntax prunr does not read, such as Flow). What it imports and exports is unknown, so the rest of the graph may be incomplete. Does not fail the check. A broken file that nothing reaches (a test fixture that is broken on purpose) is only `unused-file`. |
 | `unresolved-require` | **Warning:** a `require` with a dynamic path (`require(name)`), with a pattern that reaches no file, or that points to a file that does not exist. Does not fail the check. |
@@ -70,7 +71,8 @@ express is used by:
 - `file:export` (with `.` for a static method, `Money.format`): the files that use it, each marked
   `production`, `test` or `unreached`, and `through <file>` when the use comes through a file that
   re-exports it. It also says when the export belongs to an entry (its interface) or is used in
-  its own file, the two cases that are never reported.
+  its own file, the two cases that are not reported (the second, unless
+  `exports.reportUsedInFile` is on).
 - A package: the files that import it, the scripts that run it, the tools and frameworks that
   load it and the packages that require it as a peer. A `@types/x` stays while `x` is used.
 

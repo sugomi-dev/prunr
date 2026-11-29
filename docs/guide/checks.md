@@ -18,6 +18,7 @@ todas as verificações sobre esse mesmo grafo.
 | `missing-dependency` | O arquivo importa um pacote que nenhum `package.json` acima dele declara: o do pacote, o da raiz, ou um aninhado com dependências próprias (um harness de testes em `tests/smoke/package.json`), como o Node procura em cada pasta acima do arquivo. Os módulos nativos do Node (`fs`, `node:fs`) e do Bun (`bun`, `bun:test`), os especificadores com esquema (`data:...`, `virtual:...`) e os pacotes que o repositório versiona em `node_modules` (um helper em `test/node_modules/`) não contam. |
 | `missing-binary` | Um script do `package.json` roda um binário (`eslint`, `c8`) que só um pacote não declarado fornece: ele está em `node_modules` como dependência de outro pacote, e pode sumir com ele. O comando que nenhum pacote instalado fornece é do sistema (`git`, `docker`) e não conta, nem o que um runner baixa (`npx x`, `pnpm dlx x`). Precisa das dependências instaladas. |
 | `unused-catalog-entry` | Uma entrada do `catalog:` (ou de um catálogo nomeado em `catalogs:`) do `pnpm-workspace.yaml` que nenhum `package.json` do repositório pega com `"catalog:"`, `"catalog:default"` ou `"catalog:<nome>"`, em nenhum campo de dependências. Sai como `lodash`, ou `react (catalog legacy)` num catálogo nomeado, na linha da entrada no `pnpm-workspace.yaml`. O `--production` deixa de fora. |
+| `optional-peer-import` | Aviso: código de produção importa um pacote que o `package.json` declara só como peer opcional (`peerDependenciesMeta`), e não em `dependencies`: quem instala o pacote pode não tê-lo. Sai como `src/index.js: pg, an optional peer dependency`, na linha do import. Um import protegido (`try { require("pg") } catch {}`) também é reportado: desligue com `rules` se for o caso. |
 | `circular-import` | Há um ciclo de `require` ou `import`. Cada grupo de arquivos em ciclo é reportado uma vez, pelo caminho mais curto. Imports só de tipo (`import type`) não contam: somem na compilação. |
 | `unparsed-file` | **Aviso:** um arquivo que o grafo alcança não faz parse (um erro de sintaxe, ou uma sintaxe que o prunr não lê, como Flow). O que ele importa e exporta fica desconhecido, então o resto do grafo pode estar incompleto. Não falha o check. Um arquivo quebrado que nada alcança (uma fixture de teste com erro de propósito) é só `unused-file`. |
 | `unresolved-require` | **Aviso:** um `require` com caminho dinâmico (`require(nome)`), com um padrão que não alcança nenhum arquivo ou que aponta para um arquivo que não existe. Não falha o check. |
@@ -70,7 +71,8 @@ express is used by:
 - `arquivo:export` (com `.` para um método estático, `Money.format`): os arquivos que o usam,
   cada um marcado `production`, `test` ou `unreached`, e `through <arquivo>` quando o uso chega
   por um arquivo que reexporta. Também diz quando o export é de uma entrada (a interface dela)
-  ou usado no próprio arquivo, os dois casos que nunca são reportados.
+  ou usado no próprio arquivo, os dois casos que não são reportados (o segundo, a menos que
+  `exports.reportUsedInFile` esteja ligado).
 - Um pacote: os arquivos que o importam, os scripts que o rodam, as ferramentas e frameworks
   que o carregam e os pacotes que o exigem como peer. Um `@types/x` fica enquanto `x` é usado.
 

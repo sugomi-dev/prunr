@@ -4,6 +4,11 @@
 (apagar um import pode deixar um arquivo sem uso, que sai na rodada seguinte). No fim, imprime o
 que ainda resta, como o `check`. `prunr fix --dry-run` mostra o que ele faria, sem mudar nada.
 
+`prunr fix --format` roda o formatador do projeto nos arquivos que o fix mudou (os que restam,
+mais os `package.json`), para manterem o estilo do projeto: o Biome, se estiver instalado em
+`node_modules`, senão o Prettier, executado pelo Node.js a partir do script do `bin` do pacote.
+Sem nenhum dos dois instalado, o comando para antes de mudar qualquer coisa.
+
 Como no `check`, `--include` e `--exclude` escolhem os tipos de achado (listas separadas por
 vírgulas): `prunr fix --include unused-import,unused-dependency` só tira imports e dependências.
 O fix também respeita as `rules` e o `ignore` do `prunr.json`: um tipo `off` ou um arquivo

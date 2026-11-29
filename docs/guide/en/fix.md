@@ -5,6 +5,11 @@ remove (deleting an import can leave a file unused, which goes in the next round
 prints what is still left, like `check`. `prunr fix --dry-run` shows what it would do, without
 changing anything.
 
+`prunr fix --format` runs the project's formatter on the files fix changed (those still there,
+and the `package.json` files), so they keep the project's style: Biome if it is installed in
+`node_modules`, else Prettier, run by Node.js from the script the package's `bin` names. With
+neither installed, it stops before changing anything.
+
 As in `check`, `--include` and `--exclude` pick the kinds of findings (comma-separated lists):
 `prunr fix --include unused-import,unused-dependency` only removes imports and dependencies. fix
 also follows the `rules` and `ignore` of `prunr.json`: a kind that is `off` or an ignored file is

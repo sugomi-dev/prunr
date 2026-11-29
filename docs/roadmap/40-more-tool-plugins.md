@@ -17,8 +17,8 @@ depois na triagem do corpus (item 23), declara as entradas no `angular.json`.
 
 - Rspack (`@rspack/cli`, `rspack.config.*`): `entry` e loaders, como o webpack.
 - Rsbuild (`@rsbuild/core`, `rsbuild.config.*`): os valores de `entry` são entradas de produção.
-- Wrangler (`wrangler.json`, `wrangler.jsonc`): o `main` é entrada de produção. O
-  `wrangler.toml` não é lido.
+- Wrangler (`wrangler.json`, `wrangler.jsonc`, `wrangler.toml`): o `main` é entrada de produção
+  (no TOML, o do topo do arquivo).
 - Biome (`biome.json`, `biome.jsonc`): os `extends` nomeiam pacotes.
 - oxlint (`.oxlintrc.json`, `oxlint.config.ts`): o pacote conta como usado.
 - Stryker (`stryker.config.*`, `stryker.conf.*`, `.stryker.conf.*`): os `plugins`.

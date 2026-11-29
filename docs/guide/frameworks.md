@@ -217,8 +217,8 @@ raiz. Os `modules` do `nuxt.config` contam como usados. `~`, `@`, `~~` e `@@` s�
   `@rspack/cli`) contam como usados.
 - **Rsbuild** (`@rsbuild/core`): os valores de `entry` do `rsbuild.config.*` são entradas de
   produção.
-- **Wrangler:** o `main` do `wrangler.json` ou `wrangler.jsonc` é entrada de produção. O
-  `wrangler.toml` não é lido: liste o `main` dele em `entries.production`.
+- **Wrangler:** o `main` do `wrangler.json`, `wrangler.jsonc` ou `wrangler.toml` (o do topo do
+  arquivo, não o de um `[env.x]`) é entrada de produção.
 
 ## Astro
 

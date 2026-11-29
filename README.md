@@ -86,7 +86,7 @@ the tests reach is dead in production.
 
 The files the `scripts` of `package.json` run (`node src/server.js`, `tsx watch src/index.ts`)
 are entries already, and with Jest, Vitest, Vite, Next.js or NestJS prunr finds most of the rest
-on its own. Every option is in [Configuration](docs/guide/configuration.md).
+on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 
 ## Commands
 
@@ -122,7 +122,7 @@ findings, and `2` when it cannot run.
 | `unparsed-file` | Warning: a file the graph reaches does not parse, so what it uses is unknown. |
 
 When the only use comes from the tests, the finding says `(only tests use it)`. The details of
-each are in [Findings](docs/guide/checks.md).
+each are in [Findings](docs/guide/en/checks.md).
 
 ## In CI
 
@@ -143,20 +143,22 @@ Or with the Action, which needs no install step:
 
 Each new finding becomes an annotation on the right line of the diff. For legacy code, start
 with `prunr baseline`: what is already there does not fail, and anything that shows up later
-does. See [CI and legacy code](docs/guide/ci.md).
+does. See [CI and legacy code](docs/guide/en/ci.md).
 
 ## Guide
 
-The guide is in Portuguese for now.
-
-- [Configuration](docs/guide/configuration.md): `prunr.json` and the `scripts` of `package.json`.
-- [Findings](docs/guide/checks.md): what each one means, ESM and TypeScript, dynamic `require`.
-- [`prunr fix`](docs/guide/fix.md): what it removes and what it leaves to you.
-- [Frameworks and tools](docs/guide/frameworks.md): test runners, frameworks, single-file
+- [Configuration](docs/guide/en/configuration.md): `prunr.json` and the `scripts` of
+  `package.json`.
+- [Findings](docs/guide/en/checks.md): what each one means, ESM and TypeScript, dynamic
+  `require`.
+- [`prunr fix`](docs/guide/en/fix.md): what it removes and what it leaves to you.
+- [Frameworks and tools](docs/guide/en/frameworks.md): test runners, frameworks, single-file
   components and the tool configs prunr reads.
-- [Monorepos](docs/guide/monorepos.md): how packages are found and checked.
-- [Ignoring in code](docs/guide/ignore.md): exports that are public on purpose.
-- [CI and legacy code](docs/guide/ci.md): annotations, `--since` and the baseline.
+- [Monorepos](docs/guide/en/monorepos.md): how packages are found and checked.
+- [Ignoring in code](docs/guide/en/ignore.md): exports that are public on purpose.
+- [CI and legacy code](docs/guide/en/ci.md): annotations, `--since` and the baseline.
+
+The guide is also available in [Portuguese](docs/guide/).
 
 ## What it leaves out
 

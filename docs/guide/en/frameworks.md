@@ -1,0 +1,240 @@
+# Frameworks
+
+Each framework turns itself on when its package is declared in `package.json`. prunr reads the
+configs without executing them.
+
+## Jest and Vitest
+
+When `jest` or `vitest` is declared, prunr reads the runner's config (`jest.config.*`, the `jest`
+key of `package.json`, `vitest.config.*` or `vite.config.*`):
+
+- **Test files:** those of `testMatch` (Jest) or `test.include` (Vitest), or each runner's
+  defaults when the option is not there, plus Jest's `__mocks__` folders. They add up to
+  `entries.test`.
+- **Configs passed by a script:** `jest --config jest.e2e.config.js` (or `-c`, also with
+  `node node_modules/jest/bin/jest.js`) is read like the others.
+- **Loaded files:** the config itself and the files of `setupFiles`, `setupFilesAfterEnv`,
+  `globalSetup` and `globalTeardown` (Jest) or `test.setupFiles` and `test.globalSetup` (Vitest)
+  are test code.
+- **Packages named as text** (`preset`, `testEnvironment`, `transform`, `reporters`,
+  `snapshotSerializers`, `watchPlugins`; in Vitest, `test.environment`, `test.reporters` and
+  `test.coverage.provider`) count as a test use: they are not `unused-dependency` and, if they
+  are in `dependencies`, they are `misplaced-dependency`.
+
+- **Names Jest resolves on its own:** the `moduleNameMapper` (`"^@/(.*)$": "<rootDir>/src/$1"`,
+  `"\\.css$": "identity-obj-proxy"`) and the files of the `__mocks__` folders, whose name becomes
+  the module's (`require("createRuntime")` lands on `__mocks__/createRuntime.js`; the mock of a
+  declared package still belongs to the package).
+
+Only literal values are read. A config built at runtime (a function, an imported variable) falls
+back to the runner's defaults; cover the rest with `entries.test`. `testRegex` is not read.
+
+### Configs built by a function
+
+prunr reads configs without executing them. A config built at runtime (a function that returns
+the Vitest projects, a `defineConfig(() => ...)`) cannot be read, but the files it loads are still
+written in it as text: each relative path (`"./packages/kit/setup.ts"`) in a config a plugin
+recognizes, or in a file it imports directly, that points to a project file counts as test code
+the tool loads. Only there: in the rest of the code, a string that looks like a path does not
+prove a use.
+
+## Mocha
+
+With `mocha` declared, prunr reads the Mocha config (`.mocharc.js`, `.cjs`, `.yaml`, `.yml`,
+`.jsonc` or `.json`, the `mocha` key of `package.json`, or the one a script passes with
+`--config`) and the command line of each script that runs `mocha`:
+
+- **Test files:** the config's `spec` and the paths (folders, files, globs) the script passes;
+  with none, Mocha's default (`test/*`, or `test/**` with `recursive`).
+- **Loaded first:** `require` and `file` (also `-r`/`--require` and `--file` in the script) are
+  test code when they are project files, and a test use when they are packages
+  (`ts-node/register`, `should`).
+- **Reporters** that do not ship with Mocha count as a test use.
+
+Arguments a script passes on to another (`npm run unit -- --config x`) count as belonging to the
+script that runs Mocha, and in Mocha's own repository the `bin` file (`node bin/mocha.js`) is
+`mocha`. The same goes for the runners below.
+
+## `node --test`, tap, AVA, lab and borp
+
+A script that runs `node --test`, `tap`, `ava`, `lab` or `borp` (the last four when the package is
+declared) runs the paths it passes as tests: folders, files and globs. With none, each runner's
+defaults apply (in `node --test`, `*.test.*`, `*-test.*`, `test.*` and `test/**`, among others).
+An argument only counts as a path if it exists or has a glob, so the value of a flag
+(`--import tsx`) does not hide the defaults. lab's `-a` (the assertion library) counts as a use.
+
+### Vitest with `projects`
+
+The items of `test.projects` are read too: a config file, a folder (or a glob of folders,
+`packages/*`) with its `vitest.config.*` or `vite.config.*`, or a project written in the list
+itself (`{ test: { include: [...] } }`). The globs and setup files of each project are relative
+to the folder of its config, and `include` starts from `test.dir` when it exists.
+
+## Playwright
+
+With `@playwright/test` declared, prunr reads `playwright.config.*` (or the one a script passes
+with `-c`/`--config`):
+
+- **Test files:** everything in `testDir` (helpers, fixtures, mock servers), plus the files of
+  `testMatch` (by default, `*.spec.*` and `*.test.*`), also those of each item of `projects`.
+- **Loaded files:** `globalSetup` and `globalTeardown`.
+- **Reporters** that do not ship with Playwright count as a test use.
+- **`webServer.command`** is read as a test script: the file it runs is test code and the binary
+  counts as a use (see [Configuration](configuration.md#the-scripts-of-packagejson)).
+
+## Drizzle Kit
+
+With `drizzle-kit` declared, `drizzle.config.*` (or the one a script passes with `--config`) is
+tool code, and the `schema` files (a file, a folder or a glob) are production entries: the
+migrations are generated from them.
+
+## PostCSS
+
+With `postcss` declared, or with a `postcss.config.*` or `.postcssrc*` in the project (Next.js and
+Vite load the config without the project declaring `postcss`), the plugins the config names
+(`"@tailwindcss/postcss": {}`, `["autoprefixer"]`) and the `parser`, `syntax` and `stringifier`
+count as a production use: the config runs in the build, and these dependencies often sit in
+`dependencies`.
+
+## Vite
+
+With `vite` declared, the production entries are the `<script type="module" src="...">` of the
+project's `.html` pages (`index.html`, and the others of a multi-page app), without listing them
+in `prunr.json`. A `src` that starts with `/` starts from the `root` of `vite.config.*`; a
+relative one, from the page's folder. Scripts from another host and scripts without `src` are
+left out.
+
+`vite.config.*` is tool code: the plugins it imports (`@vitejs/plugin-react`...) count as used
+development dependencies.
+
+An import that starts with `/` (`import logo from "/vite.svg"`) is looked up the way Vite does:
+in `publicDir` (`public/` by default) and then in `root`. The names of `resolve.alias` (an object,
+or a list of `{ find, replacement }` with `find` as text) too: a target that starts with `/`
+starts from `root`, and a relative one, from the config.
+
+## React
+
+With `react` declared, `react` counts as used in production: JSX turns into imports of
+`react/jsx-runtime` that the code does not write, so a project may have no `import React` at all.
+
+## Next.js
+
+With `next` declared, routes are production entries by convention, without listing them in
+`prunr.json`: `pages/**`, the app router files (`page`, `layout`, `route`, `loading`, `error`,
+`not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware`, `instrumentation` and
+`next.config`, also inside `src/`.
+
+The exports of an entry are its interface, so what Next.js reads (`default`,
+`getServerSideProps`, `metadata`, `generateStaticParams`, `GET`...) is never reported. `react` and
+`react-dom` count as used, even without `import React`.
+
+## NestJS
+
+With `@nestjs/core` declared, the entry is the `main` the Nest CLI starts (`src/main.ts`, or the
+`sourceRoot`/`entryFile` of each project in `nest-cli.json`). The classes a `@Module` registers
+are already in the graph through the module's `import`s.
+
+The e2e tests (`test/**`, `*.e2e-spec.*`) are test code. `@nestjs/cli` and the schematics
+collection count as used, and so do `reflect-metadata` and `rxjs`, because Nest requires them
+without the code importing them.
+
+In a Vite, Next.js or NestJS project, `entries.production` can be empty (`[]`).
+
+## TypeScript
+
+With `typescript` declared, or a `tsconfig.json` at the root, the root `tsconfig*.json` files and
+the ones scripts pass to `tsc -p` are read, following `extends` and `references`. These count as
+used:
+
+- `typescript` itself, in a package with a `tsconfig.json` (`tsc` and the editor read it);
+- the packages of `extends` (`@tsconfig/node20`, `@sindresorhus/tsconfig`...);
+- those of `compilerOptions.types` (`node` is `@types/node`; `vitest/globals` is `vitest`);
+- the one of `compilerOptions.jsxImportSource`;
+- the plugins of `compilerOptions.plugins`.
+
+Type tests (`test-d/**` and `*.test-d.*`, from tsd or `tsc` itself) are test code.
+
+## Vue, Svelte, Astro and MDX
+
+With `vue`, `svelte`, `astro` or an MDX compiler (`@mdx-js/*`, `@next/mdx`, `@astrojs/mdx`)
+declared, `.vue`, `.svelte`, `.astro` and `.mdx` files are part of the project: the scripts of
+each one (the `<script>` tags, the Astro frontmatter, the MDX `import`/`export` blocks) go into
+the graph, and a component nothing imports is reported as an unused file.
+
+The imports of one of these files are never reported, because the template may use the name.
+Astro pages (`src/pages/**`) are production entries. In a Nuxt or SvelteKit project, components
+and routes are found through the framework's conventions (below). In a monorepo, each package
+compiles only its own files. In the instance script of a Svelte component, `export let` declares a
+prop and is not reported.
+
+## ESLint, Prettier, Babel and commitlint
+
+The packages these tools' configs name count as used, also through each tool's shorthand: the
+ESLint `extends`, `plugins` and `parser` (`airbnb` is `eslint-config-airbnb`,
+`plugin:react/recommended` is `eslint-plugin-react`), the Prettier `plugins`, the Babel `presets`
+and `plugins` (`@babel/env` is `@babel/preset-env`) and the commitlint `extends` and `plugins`.
+The config can be in the tool's file (JavaScript, JSON or YAML) or in `package.json`
+(`eslintConfig`, `prettier`, `babel`, `commitlint`).
+
+A JavaScript config is a tool file: what it imports counts as used. With a config, the tool's
+package (`eslint`, `prettier`, `@babel/core`, `@commitlint/cli`) also counts, even with no script
+that runs it.
+
+## SvelteKit
+
+With `@sveltejs/kit` declared, the routes (`src/routes/**/+page.svelte`, `+layout`, `+server`,
+`+page.server.js`...), the hooks (`src/hooks.*`), the service worker, the param matchers and what
+is in `static/` are production entries. `$lib` and the `kit.alias` names of `svelte.config.js` are
+resolved; `$app/*`, `$env/*` and `./$types` are framework modules and do not become findings.
+
+## Nuxt
+
+With `nuxt` declared, what Nuxt loads by convention is a production entry: `app.vue`,
+`error.vue`, `pages/`, `layouts/`, `components/`, `composables/`, `utils/`, `plugins/` and
+`middleware/` (under `app/` in Nuxt 4, or under `srcDir`), and `server/`, `modules/` and
+`shared/` at the root. The `modules` of `nuxt.config` count as used. `~`, `@`, `~~` and `@@` are
+resolved, and `#imports`, `#app`, `#components`... are modules Nuxt generates.
+
+## Tailwind, Storybook, Cypress, husky, lint-staged, Prisma and bundlers
+
+- **Tailwind:** `tailwind.config.*` is a tool file; the plugins it imports count as used.
+- **Storybook:** `.storybook/main.*` and `preview.*` are tool files; the `addons` and the
+  `framework` count as used; stories (`*.stories.*`) are test code.
+- **Cypress:** `cypress.config.*` is a tool file; `cypress/**` and `*.cy.*` are test code.
+- **husky and lint-staged:** the commands of the `.husky/` hooks and of the lint-staged config are
+  read like the `scripts` of `package.json`: the binaries they run count as used.
+- **Prisma:** the `seed` command of the `prisma` key of `package.json`, too.
+- **tsup, Rollup and webpack:** the bundle entries (`entry`, `input`) are production entries, and
+  webpack loaders (`loader`, `use`) count as used.
+
+## Astro
+
+With `astro` declared, the production entries are the pages (`src/pages/**`), the content
+collections (`src/content/**` and `src/content.config.*`), the middleware, the actions and
+`astro.config.*`, whose integrations count as used in production. `astro:content` and the other
+`astro:` modules do not become findings.
+
+## React Router and Remix
+
+With `@react-router/dev` or `@remix-run/dev` declared, under `app/` (or the config's
+`appDirectory`) the root route (`root.tsx`), the routes (`routes/**`), `routes.ts` and the
+`entry.client` and `entry.server` entries are production entries; their exports (`loader`,
+`action`, `meta`, the component) are the interface the framework reads. Generated types
+(`./+types/...`) do not become findings, and `react-dom`, `isbot` and the server adapter count as
+used.
+
+## VitePress
+
+With `vitepress` declared, in each folder with a `.vitepress/` (the root, the one a script passes
+to `vitepress dev`, or `docs/`), `theme/index` and the config are production entries, and the
+`<script setup>` of the `.md` pages goes into the graph: the components a page imports are in use.
+A `<script>` inside a code block or inline code is text. `.md` files are never reported as unused
+files.
+
+## chartjs-node-canvas
+
+`chartjs-node-canvas` `require`s Chart.js plugins by the names it gets in its options:
+`new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-annotation"] } })`. With it declared,
+the packages named in `modern`, `requireLegacy`, `globalVariableLegacy` and
+`requireChartJSLegacy`, in a call to what it exports, count as used by the file of the call,
+without `dependencies.ignore`.

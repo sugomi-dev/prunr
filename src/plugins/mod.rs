@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+mod angular;
 mod astro;
 mod chartjs_node_canvas;
 mod compile;
@@ -240,6 +241,7 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &nuxt::Nuxt,
     &react_router::ReactRouter,
     &vitepress::VitePress,
+    &angular::Angular,
     &chartjs_node_canvas::ChartJsNodeCanvas,
     &tools::ESLINT,
     &tools::PRETTIER,
@@ -523,6 +525,7 @@ mod tests {
                 "nuxt",
                 "@react-router/dev",
                 "vitepress",
+                "@angular/core",
                 "chartjs-node-canvas",
                 "eslint",
                 "prettier",

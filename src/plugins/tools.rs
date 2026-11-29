@@ -458,7 +458,9 @@ impl Plugin for Tool {
         }
         for name in self.configs.iter().filter(|_| !self.line_keys.is_empty()) {
             let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
-            contribution.scripts.extend(line_values(&source, self.line_keys));
+            contribution
+                .scripts
+                .extend(line_values(&source, self.line_keys));
         }
         let mut configs = vec![context.manifest[self.manifest_key].clone()];
         for name in self.configs {

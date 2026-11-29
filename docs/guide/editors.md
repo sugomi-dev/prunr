@@ -1,0 +1,60 @@
+# Editores
+
+`prunr lsp` é um language server: fala o protocolo LSP por stdin e stdout, e qualquer editor com
+cliente LSP mostra os achados como diagnósticos, sem extensão própria.
+
+- **Quando roda:** ao iniciar, e cada vez que o editor abre ou salva um arquivo, o servidor roda
+  o check no projeto inteiro (alterações ainda não salvas não contam).
+- **Com a mesma configuração:** o `prunr.json` do projeto vale como no `prunr check`, com as
+  `rules`, o `ignore` e o baseline: o que o baseline já tem não aparece.
+- **Onde aparece:** cada achado fica na linha dele, ou na primeira linha do arquivo quando não tem
+  linha (um `unused-file`). Os achados de dependência ficam no `package.json`, e os de catálogo
+  no `pnpm-workspace.yaml`.
+- **Como aparece:** a severidade é erro ou aviso, como as `rules` mandam; o código do diagnóstico
+  é o tipo do achado (`unused-export`) e a origem é `prunr`. Um arquivo que deixou de ter achados
+  é limpo.
+- **Quando não roda:** um `prunr.json` ausente ou inválido vira uma mensagem na janela do editor
+  (`prunr: ...`), em vez de diagnósticos.
+
+A raiz do projeto é a pasta que o editor abriu (o `rootUri`, ou a primeira pasta do workspace);
+sem nenhuma, a pasta onde o servidor foi iniciado. Ela precisa ter o `prunr.json`.
+
+O comando é `npx prunr lsp` (ou o caminho do binário). Os exemplos abaixo são um ponto de
+partida: ajuste os tipos de arquivo e o comando ao seu projeto.
+
+## Neovim
+
+No Neovim 0.11 ou mais novo, com a API nativa:
+
+```lua
+vim.lsp.config("prunr", {
+  cmd = { "npx", "prunr", "lsp" },
+  filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "yaml" },
+  root_markers = { "prunr.json" },
+})
+vim.lsp.enable("prunr")
+```
+
+## Helix
+
+No `languages.toml`, declare o servidor e acrescente-o às linguagens que você usa. A lista
+`language-servers` de uma linguagem substitui a padrão, então repita os servidores que já usa:
+
+```toml
+[language-server.prunr]
+command = "npx"
+args = ["prunr", "lsp"]
+
+[[language]]
+name = "typescript"
+language-servers = ["typescript-language-server", "prunr"]
+
+[[language]]
+name = "javascript"
+language-servers = ["typescript-language-server", "prunr"]
+```
+
+## Outros editores
+
+Qualquer cliente LSP genérico serve: configure o comando `npx prunr lsp`, com a raiz na pasta do
+`prunr.json`.

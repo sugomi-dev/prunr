@@ -1816,6 +1816,16 @@ fn biome_oxlint_stryker_c8_typedoc_release_tools_rspack_rsbuild_wrangler_and_lef
 }
 
 #[test]
+fn angular_workspace_entries_polyfills_builders_and_karma_are_read() {
+    let run = check("angular");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn astro_content_collections_middleware_and_config_are_part_of_the_graph() {
     let run = check("astro");
     assert_eq!(run.code, 1);

@@ -516,7 +516,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -1225,6 +1225,54 @@ fn fix_fixes_only_the_kinds_picked_and_leaves_ignored_files_and_rules_off_alone(
     let run = run_in(dir.path(), &["fix", "--include", "nope"]);
     assert_eq!(run.code, 2);
     assert_eq!(run.stderr, "error: unknown kind of finding `nope`\n");
+}
+
+/// Installs a fake package in `dir` whose `bin` is a Node.js script with `source`.
+fn fake_package(dir: &Path, package: &str, bin: &str, source: &str) {
+    let folder = dir.join("node_modules").join(package);
+    std::fs::create_dir_all(folder.join(bin).parent().unwrap()).unwrap();
+    std::fs::write(folder.join(bin), source).unwrap();
+    let manifest = match package {
+        "prettier" => format!(r#"{{ "bin": {{ "prettier": "{bin}" }} }}"#),
+        _ => format!(r#"{{ "bin": "{bin}" }}"#),
+    };
+    std::fs::write(folder.join("package.json"), manifest).unwrap();
+}
+
+#[test]
+fn fix_format_runs_the_installed_formatter_on_the_files_it_changed() {
+    let dir = copy_tree("fix");
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: --format needs Biome or Prettier installed in node_modules\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    let mark = "const fs = require('fs');\n\
+                const [, , ...args] = process.argv;\n\
+                const flags = args.filter((a) => a.startsWith('-') || a === 'format');\n\
+                for (const file of args.filter((a) => !flags.includes(a)))\n\
+                  fs.appendFileSync(file, `// ${flags.join(' ')}\\n`);\n";
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", mark);
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert!(read(dir.path(), "src/index.js").ends_with("// --write\n"));
+    assert!(read(dir.path(), "package.json").ends_with("// --write\n"));
+    assert!(!read(dir.path(), "test/math.test.js").contains("// --write"));
+
+    let dir = copy_tree("fix");
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", mark);
+    fake_package(dir.path(), "@biomejs/biome", "bin/biome", mark);
+    run_in(dir.path(), &["fix", "--format"]);
+    assert!(read(dir.path(), "src/index.js").ends_with("// format --write\n"));
+
+    let dir = copy_tree("fix");
+    let fail = "process.stderr.write('cannot format'); process.exit(3);";
+    fake_package(dir.path(), "@biomejs/biome", "bin/biome", fail);
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: @biomejs/biome failed: cannot format\n");
 }
 
 #[test]

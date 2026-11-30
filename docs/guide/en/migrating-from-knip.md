@@ -7,7 +7,7 @@ each one reads the code and the tool configs, and in what each one chooses not t
 ## Before you switch
 
 Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it
-has many more plugins (prunr knows about 50 tools and frameworks; Knip, over a hundred) and more
+has many more plugins (prunr knows about 65 tools and frameworks; Knip, over a hundred) and more
 mileage. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
 [Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).

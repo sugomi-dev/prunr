@@ -37,7 +37,9 @@ scripts.
   VitePress, Angular, TypeScript (`tsconfig`), `.vue`/`.svelte`/`.astro`/`.mdx` files, ESLint,
   Biome, oxlint, Prettier, Babel, commitlint, husky, lefthook, lint-staged, Tailwind, Prisma,
   tsup, Rollup, webpack, Rspack, Rsbuild, Wrangler, Drizzle Kit, PostCSS, Stryker, c8, TypeDoc,
-  changesets, semantic-release and monorepos (npm, yarn, pnpm, bun, lerna, rush, nx, turbo).
+  changesets, semantic-release, release-it, Knex, Sequelize CLI, TypeORM, PM2, nodemon,
+  Serverless, GraphQL Code Generator, Docusaurus, Gatsby, Eleventy, Electron, electron-builder,
+  Expo, Sentry and monorepos (npm, yarn, pnpm, bun, lerna, rush, nx, turbo).
 - **Fixes it for you:** `prunr fix` deletes what is dead and cleans up `package.json`.
 - **Built for CI:** annotations on the PR diff, only new findings with `--since`, and a baseline
   for adopting it on legacy code.
@@ -232,7 +234,7 @@ Playwright, Vite...) are read as text, never executed.
 deletes dead code and cleans up `package.json`.
 
 **When Knip is the better choice.** On a project that is only ESM and TypeScript, Knip has many
-more plugins (prunr knows about 50 tools and frameworks; Knip, over a hundred) and more mileage. prunr pays off when there is CommonJS in the mix, or when speed
+more plugins (prunr knows about 65 tools and frameworks; Knip, over a hundred) and more mileage. prunr pays off when there is CommonJS in the mix, or when speed
 and a single tool matter more.
 
 ## Contributing

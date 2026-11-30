@@ -37,8 +37,10 @@ depcheck + madge + scripts próprios.
   Router/Remix, VitePress, Angular, TypeScript (`tsconfig`), arquivos
   `.vue`/`.svelte`/`.astro`/`.mdx`, ESLint, Biome, oxlint, Prettier, Babel, commitlint, husky,
   lefthook, lint-staged, Tailwind, Prisma, tsup, Rollup, webpack, Rspack, Rsbuild, Wrangler,
-  Drizzle Kit, PostCSS, Stryker, c8, TypeDoc, changesets, semantic-release e monorepos (npm,
-  yarn, pnpm, bun, lerna, rush, nx, turbo).
+  Drizzle Kit, PostCSS, Stryker, c8, TypeDoc, changesets, semantic-release, release-it, Knex,
+  Sequelize CLI, TypeORM, PM2, nodemon, Serverless, GraphQL Code Generator, Docusaurus, Gatsby,
+  Eleventy, Electron, electron-builder, Expo, Sentry e monorepos (npm, yarn, pnpm, bun, lerna,
+  rush, nx, turbo).
 - **Conserta sozinho:** `prunr fix` apaga o que está morto e limpa o `package.json`.
 - **Feito para CI:** anotações no diff do PR, só os achados novos com `--since`, e um baseline
   para adotar em código legado.
@@ -221,7 +223,7 @@ vez, `--since` e anotações no diff para barrar só o que é novo no PR, e um `
 o código morto e limpa o `package.json`.
 
 **Quando o Knip é a melhor escolha.** Num projeto só em ESM e TypeScript, o Knip tem bem mais
-plugins (o prunr conhece uns 50 frameworks e ferramentas; o Knip, mais de cem) e mais tempo de
+plugins (o prunr conhece uns 65 frameworks e ferramentas; o Knip, mais de cem) e mais tempo de
 estrada. O prunr vale a pena quando há CommonJS no meio, ou quando a
 velocidade e uma ferramenta só pesam mais.
 

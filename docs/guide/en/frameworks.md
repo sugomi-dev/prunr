@@ -128,6 +128,11 @@ The exports of an entry are its interface, so what Next.js reads (`default`,
 `getServerSideProps`, `metadata`, `generateStaticParams`, `GET`...) is never reported. `react` and
 `react-dom` count as used, even without `import React`.
 
+With `next-intl` declared, `i18n/request.*` (also in `src/`) is a production entry. With
+`@next/mdx`, so is `mdx-components.*`, and the `remarkPlugins`, `rehypePlugins` and
+`recmaPlugins` named as text in the options `next.config.*` passes to it (as Turbopack needs), and
+its `providerImportSource`, count as used in production.
+
 ## NestJS
 
 With `@nestjs/core` declared, the entry is the `main` the Nest CLI starts (`src/main.ts`, or the
@@ -220,6 +225,17 @@ With `astro` declared, the production entries are the pages (`src/pages/**`), th
 collections (`src/content/**` and `src/content.config.*`), the middleware, the actions and
 `astro.config.*`, whose integrations count as used in production. `astro:content` and the other
 `astro:` modules do not become findings.
+
+- **Astro DB** (`@astrojs/db`): `db/config.*` and `db/seed.*` are entries.
+- **Markdoc** (`@astrojs/markdoc`): `markdoc.config.*` is tool code, and the components it
+  renders `nodes` and `tags` with (`render: component("./src/components/Aside.astro")`) are
+  production entries.
+- **Starlight** (`@astrojs/starlight`): the `components` it overrides in `astro.config.*` are
+  production entries, and a package in `customCss` (`@fontsource/inter`) counts as used.
+- **astro-og-canvas:** `canvaskit-wasm`, which it loads by name, counts as used.
+- **Expressive Code:** `ec.config.*` is tool code and the package counts as used.
+- **Lunaria** (`@lunariajs/core`): with `lunaria.config.json`, the files it tracks (`location`),
+  its `renderer` and the dashboard files are production entries.
 
 ## React Router and Remix
 
@@ -333,7 +349,24 @@ passes with `--config`). The `plugins` and `preset`s count as used, also in the 
 (`afterAllFileWrite: prettier --write`) are read like scripts. A config in JavaScript or
 TypeScript is tool code.
 
-## Docusaurus, Gatsby and Eleventy
+## TanStack Router, filesystem-routing, React Email and Remotion
+
+- **TanStack Router** (`@tanstack/react-router`, the other routers, `router-cli`,
+  `router-plugin` or Start): the route tree it generates (`src/routeTree.gen.ts`, or the
+  `generatedRouteTree` of `tsr.config.json`), which imports every route, and `src/router.*`,
+  `src/start.*`, `src/client.*` and `src/server.*` are production entries.
+- **filesystem-routing** (SolidJS): the routes in `src/routes/` of the Vite root, or in the `dir`
+  (with the `extensions`) the plugin gets in `vite.config.*`, are production entries.
+- **React Email** (`react-email`): the templates in `emails/`, or in the `--dir` a script passes
+  to `email`, are entries; `email dev`, `build` and `start` make the preview server
+  (`@react-email/ui`) count as used.
+- **Remotion:** `remotion.config.*` is tool code, and the entry point it sets
+  (`Config.setEntryPoint(...)`, else `remotion/index.*` or `src/remotion/index.*`) is a production
+  entry, like the one a script passes to `remotion render` or `remotion lambda sites create`.
+  `remotion lambda` and `remotion cloudrun` make `@remotion/lambda` and `@remotion/cloudrun` count
+  as used.
+
+## Docusaurus, Gatsby, Eleventy, Rspress and Fumadocs
 
 These sites are built by code no file imports, so the config and the pages are production
 entries and what the config names counts as used in production:
@@ -351,20 +384,42 @@ entries and what the config names counts as used in production:
   entries.
 - **Eleventy** (`@11ty/eleventy`): `.eleventy.*`, `eleventy.config.*`, the JavaScript templates
   (`*.11ty.*`) and the global data files (`_data/**`).
+- **Rspress** (`@rspress/core` or `rspress`): `rspress.config.*` is tool code; the pages of the
+  docs folder (its `root`, `docs/` by default, with the `route.extensions` and `route.include`;
+  not the `_`-prefixed files) and the theme (`theme/index.*`, or the `themeDir`), which `@theme`
+  names, are entries, and so are `globalUIComponents`, `markdown.globalComponents` and
+  `search.searchHooks`. The `.mdx` pages go into the graph, and the package, `react` and
+  `react-dom` count as used.
+- **Fumadocs** (`fumadocs-mdx`, `fumadocs-core` or `fumadocs-ui`): `source.config.*` is tool code
+  and the pages in `content/**/*.mdx` are entries, in the graph like any `.mdx`; `fumadocs-mdx`
+  counts as used, as the `.source` folder it generates imports it.
 
-## Electron and Expo
+## Electron, Expo and React Native
 
 - **Electron:** the `main` of `package.json` (or `index.js`) is the main process, a production
   entry even in a private app; one in a build folder (`dist/main.js`) is looked up in the
-  sources. With `electron-vite` declared, `electron.vite.config.*` is tool code and
-  `src/main/index.*` and `src/preload/index.*` are entries.
+  sources. With `electron-vite` declared, `electron.vite.config.*` is tool code and the inputs of
+  the `main`, `preload` and `renderer` processes (`build.rollupOptions.input` or `build.lib.entry`;
+  by default `src/main/index.*`, `src/preload/index.*` and the module scripts of
+  `src/renderer/index.html`) are entries.
+- **Electron Forge** (`@electron-forge/cli`): its config (`forge.config.*`, or `config.forge` of
+  `package.json`) is tool code; the makers, publishers and plugins given as `{ name, config }`
+  count as used, and the Vite and webpack plugins (also `new VitePlugin({ ... })`) name the
+  entries of the processes, production entries, and the bundler configs, tool code.
 - **electron-builder:** with its config (`electron-builder.*` or the `build` key of
   `package.json`), the package counts as used, and the hooks (`afterSign`, `afterPack`,
   `beforeBuild`...) are tool code when they are project files, or packages otherwise.
 - **Expo:** `app.config.*` and `metro.config.*` are entries; the config `plugins` of `app.json`
   or of an `app.config.*` read statically count as used in production, and a local plugin is an
   entry. The entry is the `main` of `package.json`, or, without one, `App.*`. With Expo Router,
-  the routes in `app/` (or `src/app/`) are entries.
+  the routes in `app/` (or `src/app/`, or the `root` its config plugin gets) are entries.
+- **React Native:** the CLI (`@react-native-community/cli` and its platforms) counts as used;
+  `react-native.config.*` is tool code, and the packages in its `dependencies` and the
+  `npmPackageName` of its `platforms` count as used in production.
+- **Metro** (`metro`, `@react-native/metro-config` or `expo`): `metro.config.*` is tool code; the
+  transformer, minifier and asset plugins it names count as used. Metro picks a platform file
+  (`button.ios.tsx`) for `./button`, so those in `src/` (with the `resolver.platforms` and
+  `sourceExts`; of the `projectRoot`, whose `index.*` is an entry) are production entries.
 
 ## Sentry
 

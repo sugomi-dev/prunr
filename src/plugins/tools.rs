@@ -656,7 +656,7 @@ pub(super) fn yaml_values(source: &str, keys: &[&str]) -> Vec<String> {
 }
 
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).
-fn strings(value: &Value) -> Vec<&str> {
+pub(super) fn strings(value: &Value) -> Vec<&str> {
     match value {
         Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(strings).collect(),

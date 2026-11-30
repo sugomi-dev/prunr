@@ -25,6 +25,7 @@ mod graphql_codegen;
 mod jest;
 mod knex;
 mod mdx;
+mod metro;
 mod mocha;
 mod nest;
 mod next;
@@ -36,6 +37,7 @@ mod pm2;
 mod postcss;
 mod react;
 mod react_email;
+mod react_native;
 mod react_router;
 mod remotion;
 mod runners;
@@ -310,6 +312,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &filesystem_routing::FilesystemRouting,
     &react_email::ReactEmail,
     &remotion::Remotion,
+    &react_native::ReactNative,
+    &metro::Metro,
+    &electron::ElectronForge,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -648,7 +653,10 @@ mod tests {
                 "@tanstack/react-router",
                 "filesystem-routing",
                 "react-email",
-                "remotion"
+                "remotion",
+                "react-native",
+                "metro",
+                "@electron-forge/cli"
             ]
         );
     }

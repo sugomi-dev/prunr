@@ -78,7 +78,7 @@ impl Plugin for Vite {
 }
 
 /// The `src` of each `<script type="module">` of a page, except the ones on another host.
-fn module_scripts(html: &str) -> Vec<&str> {
+pub(super) fn module_scripts(html: &str) -> Vec<&str> {
     let lower = html.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut rest = 0;

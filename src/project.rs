@@ -1039,6 +1039,21 @@ impl Project {
             })
             .collect();
         let mut files: BTreeMap<FileId, File> = linked.into_iter().collect();
+        // The commands the code runs through a library (`` $`tsc` ``, `execa("tsc")`), by
+        // package.
+        let mut spawned: Vec<Vec<String>> = vec![Vec::new(); dirs.len()];
+        for (id, file) in &files {
+            let index = workspace_index(&dir_names, id);
+            for (specifier, name, command) in &file.facts.commands {
+                let library = crate::resolve::package_name(specifier);
+                let mut functions = contributions[index].command_functions.iter();
+                if let Some((_, _, binary)) =
+                    functions.find(|(l, function, _)| l == library && function == name)
+                {
+                    spawned[index].push(format!("{binary} {command}").trim_start().to_string());
+                }
+            }
+        }
         // The config files the tools read, by package.
         let mut configs: Vec<(usize, FileId)> = Vec::new();
         let mut workspaces = Vec::new();
@@ -1084,6 +1099,7 @@ impl Project {
                 .iter()
                 .map(|(name, script)| (name.starts_with("test"), script))
                 .chain(plugins.scripts.iter().map(|script| (true, script)))
+                .chain(spawned[index].iter().map(|script| (false, script)))
                 .collect();
             let script_packages = scripts
                 .iter()

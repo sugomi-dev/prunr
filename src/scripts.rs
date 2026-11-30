@@ -173,6 +173,7 @@ const FILE_RUNNERS: &[&str] = &[
     "ts-node-script",
     "ts-node-transpile-only",
     "oxnode",
+    "zx",
 ];
 /// Flags of those runners that take the next word as their value.
 const VALUE_FLAGS: &[&str] = &[
@@ -559,6 +560,7 @@ mod tests {
             "env-cmd -f .env.test --silent tsx x.ts",
             "retry -n 3 -- tsx x.ts",
             "oxnode x.ts",
+            "zx x.ts",
             "ts-node-transpile-only x.ts",
         ] {
             assert_eq!(files(script), [run(None, &[], &["x.ts"])], "{script}");

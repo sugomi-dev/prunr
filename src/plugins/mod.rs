@@ -20,6 +20,7 @@ mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod execa;
 mod expo;
 mod gatsby;
 mod graphql_codegen;
@@ -180,6 +181,12 @@ pub struct Contribution {
     /// that the strings under `key`, in a call of what the library exports, are packages it
     /// loads (`new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-x"] } })`).
     pub loaded_by_name: Vec<(String, String)>,
+    /// Functions of libraries that run the command the code gives them, as
+    /// `(library, function, binary)`: a call or a tagged template of `function` imported from
+    /// `library` (or a global, when `library` is empty) runs its command (`` $`tsc` ``,
+    /// `execa("tsx", ["x.ts"])`), after `binary` when there is one (`execaNode("x.js")` runs
+    /// `node x.js`). The commands are read like the scripts of `package.json`.
+    pub command_functions: Vec<(String, String, String)>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -327,6 +334,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::SIMPLE_GIT_HOOKS,
     &tools::YORKIE,
     &tools::NANO_STAGED,
+    &execa::Execa,
+    &execa::NanoSpawn,
+    &execa::Zx,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -702,6 +712,9 @@ mod tests {
                 "simple-git-hooks",
                 "yorkie",
                 "nano-staged",
+                "execa",
+                "nano-spawn",
+                "zx",
             ]
         );
     }

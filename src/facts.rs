@@ -228,6 +228,12 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
         semantic: &semantic,
         source,
         markup,
+        jsx: semantic.nodes().iter().any(|node| {
+            matches!(
+                node.kind(),
+                AstKind::JSXElement(_) | AstKind::JSXFragment(_)
+            )
+        }),
         facts: Facts::default(),
         exports: BTreeMap::new(),
         reads: BTreeSet::new(),
@@ -318,6 +324,9 @@ struct Analyzer<'s, 'a> {
     source: &'s str,
     /// The scripts of a markup file: their bindings are used even without a reference.
     markup: bool,
+    /// The file has JSX, which the classic runtime compiles to calls of a factory in scope: an
+    /// import named like one (`React`, `h`, `Fragment`) is used by it.
+    jsx: bool,
     facts: Facts,
     /// Every export, and whether the file uses it itself.
     exports: BTreeMap<Path, bool>,
@@ -370,6 +379,10 @@ fn strings_by_key(expression: &Expression, key: &str, found: &mut Vec<(String, S
         _ => {}
     }
 }
+
+/// The names the classic JSX runtimes call: TypeScript's and Babel's default (`React`), the
+/// `h` of Preact, Stencil and Vue, and the fragment of the last ones.
+const JSX_FACTORIES: &[&str] = &["React", "h", "Fragment"];
 
 /// Methods the language or the platform calls by name: never reported.
 const CONVENTIONAL_METHODS: &[&str] = &[
@@ -870,13 +883,15 @@ impl<'a> Analyzer<'_, 'a> {
             };
             uses.insert(used);
         }
-        if !referenced && self.markup {
+        let name = self.semantic.scoping().symbol_name(symbol);
+        let factory = self.jsx && JSX_FACTORIES.contains(&name);
+        if !referenced && (self.markup || factory) {
             uses.insert(Use {
                 path: prefix.to_vec(),
                 whole: true,
             });
         }
-        referenced || self.markup
+        referenced || self.markup || factory
     }
 
     // ---- exports ----

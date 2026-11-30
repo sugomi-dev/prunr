@@ -2394,6 +2394,16 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
 }
 
 #[test]
+fn the_commands_execa_nano_spawn_and_zx_run_from_code_are_read_like_scripts() {
+    let run = check("commands-in-code");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn ci_steps_deploy_commands_and_git_hooks_run_their_commands() {
     let run = check("ci-and-hooks");
     assert_eq!(run.code, 1);

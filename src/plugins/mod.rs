@@ -19,11 +19,13 @@ mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod ember;
 mod expo;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
 mod knex;
+mod marko;
 mod mdx;
 mod mocha;
 mod nest;
@@ -47,6 +49,7 @@ mod serverless;
 mod static_config;
 mod stencil;
 mod svelte;
+mod svelte_package;
 mod sveltekit;
 mod tools;
 mod typeorm;
@@ -336,6 +339,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &custom_elements::FAST,
     &custom_elements::CATALYST,
     &stencil::Stencil,
+    &ember::Ember,
+    &marko::Marko,
+    &svelte_package::SveltePackage,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -693,6 +699,9 @@ mod tests {
                 "@microsoft/fast-element",
                 "@github/catalyst",
                 "@stencil/core",
+                "ember-cli",
+                "marko",
+                "@sveltejs/package",
             ]
         );
     }

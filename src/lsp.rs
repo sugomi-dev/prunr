@@ -214,13 +214,19 @@ impl Server<'_> {
             .iter()
             .map(|file| (file.clone(), Vec::new()))
             .collect();
-        for (kind, text, file, line, warning) in
-            crate::report::located(&fresh, &[], &analysis.project, rules)
-        {
+        let located = crate::report::located(&fresh, &[], &analysis.project, rules);
+        for (finding, (kind, text, file, line, warning)) in fresh.iter().zip(located) {
             let line = line.map_or(0, |line| line - 1);
-            let at = json!({ "line": line, "character": 0 });
+            let source = std::fs::read_to_string(self.root.join(&file)).unwrap_or_default();
+            let (start, end) = span(
+                source.lines().nth(line as usize).unwrap_or_default(),
+                finding,
+            );
             files.entry(file).or_default().push(json!({
-                "range": { "start": at, "end": at },
+                "range": {
+                    "start": { "line": line, "character": start },
+                    "end": { "line": line, "character": end }
+                },
                 "severity": if warning { 2 } else { 1 },
                 "code": kind,
                 "source": "prunr",
@@ -246,6 +252,35 @@ impl Server<'_> {
             self.notify("textDocument/publishDiagnostics", params);
         }
     }
+}
+
+/// The columns (in UTF-16 code units, as LSP counts them) a finding's diagnostic covers on its
+/// line: the name it is about (the export, the import, the package) where the line has it as a
+/// whole word, or else the line without its indentation.
+fn span(text: &str, finding: &Finding) -> (usize, usize) {
+    let name = match finding {
+        Finding::UnusedExport { symbol, .. }
+        | Finding::UnusedType { symbol, .. }
+        | Finding::UnusedEnumMember { symbol, .. }
+        | Finding::UnusedClassMember { symbol, .. } => symbol.rsplit('.').next(),
+        Finding::UnusedImport { name, .. } => Some(name.as_str()),
+        Finding::UnusedDependency { package, .. }
+        | Finding::MisplacedDependency { package, .. }
+        | Finding::MissingDependency { package, .. }
+        | Finding::OptionalPeerImport { package, .. } => Some(package.as_str()),
+        Finding::UnresolvedRequire { specifier, .. } => Some(specifier.as_str()),
+        _ => None,
+    };
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let found = name.filter(|name| !name.is_empty()).and_then(|name| {
+        text.match_indices(name)
+            .map(|(at, _)| (at, at + name.len()))
+            .find(|&(at, end)| !text[..at].ends_with(word) && !text[end..].starts_with(word))
+    });
+    let indent = text.len() - text.trim_start().len();
+    let (at, end) = found.unwrap_or((indent, indent + text.trim().len()));
+    let units = |bytes: usize| text[..bytes].encode_utf16().count();
+    (units(at), units(end))
 }
 
 /// An edit of one range of the file at `path`.
@@ -407,6 +442,33 @@ mod tests {
         assert_eq!(next(&client)["id"], 9, "the server answers shutdown");
         notify(&client, "exit", json!(null));
         assert_eq!(handle.join().unwrap(), Ok(()));
+    }
+
+    #[test]
+    fn a_diagnostic_covers_the_whole_word_the_finding_names() {
+        let file = String::from("a.js");
+        let import = Finding::UnusedImport {
+            file: file.clone(),
+            name: "format".into(),
+            specifier: "./money".into(),
+        };
+        // `formats` does not count: only `format` as a whole word does.
+        let text = "const { formats, format } = require(\"./money\");";
+        assert_eq!(span(text, &import), (17, 23));
+        let member = Finding::UnusedEnumMember {
+            file: file.clone(),
+            symbol: "Color.Red".into(),
+            test_only: false,
+        };
+        assert_eq!(span("  Red = 1,", &member), (2, 5));
+        let require = Finding::UnresolvedRequire {
+            file,
+            specifier: "./plugins/x".into(),
+        };
+        assert_eq!(span("load(require(\"./plugins/x\"));", &require), (14, 25));
+        // A name the line does not have falls back to the line.
+        assert_eq!(span("  module.exports = {};  ", &import), (2, 22));
+        assert_eq!(span("   ", &import), (3, 3));
     }
 
     #[test]

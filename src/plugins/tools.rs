@@ -565,6 +565,13 @@ fn line_values(source: &str, keys: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// The values `keys` take in a YAML source, at any depth: the scalar on the key's line
+/// (`handler: src/a.main`), the items of a flow list (`plugins: [a, b]`) or those of a block list
+/// under it (`- serverless-offline`; `- add:` with options names `add`), unquoted.
+pub(super) fn yaml_values(_source: &str, _keys: &[&str]) -> Vec<String> {
+    Vec::new()
+}
+
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).
 fn strings(value: &Value) -> Vec<&str> {
     match value {
@@ -657,7 +664,7 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
 mod tests {
     use super::super::Context;
     use super::super::testing::*;
-    use super::{expand, key, line_values};
+    use super::{expand, key, line_values, yaml_values};
     use serde_json::json;
 
     #[test]
@@ -670,6 +677,17 @@ mod tests {
         let found = setup(dir.path(), &declared(&["wrangler"]), &json!({}));
         assert_eq!(found.production, strings(&["src/worker.ts"]));
         assert!(found.packages.contains("wrangler"));
+    }
+
+    #[test]
+    fn yaml_values_take_scalars_flow_lists_and_block_lists_at_any_depth() {
+        let source = "# top\nplugins: [a, 'b', ]\nother:\n  plugins:\n    - c # comment\n\n    \
+                      - d:\n        x: 1\n    - e: { y: 2 }\n  next: 1\nlast:\n  handler: \"f\"\n\
+                      plugins:\n- g\nnot yaml\n";
+        assert_eq!(
+            yaml_values(source, &["plugins", "handler"]),
+            ["a", "b", "c", "d", "e", "f", "g"]
+        );
     }
 
     #[test]

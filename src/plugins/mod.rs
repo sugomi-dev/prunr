@@ -21,13 +21,16 @@ mod mdx;
 mod mocha;
 mod nest;
 mod next;
+mod nodemon;
 mod nuxt;
 mod playwright;
+mod pm2;
 mod postcss;
 mod react;
 mod react_router;
 mod runners;
 mod sequelize;
+mod serverless;
 mod static_config;
 mod svelte;
 mod sveltekit;
@@ -235,6 +238,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &knex::Knex,
     &sequelize::SequelizeCli,
     &typeorm::TypeOrm,
+    &pm2::Pm2,
+    &nodemon::Nodemon,
+    &serverless::Serverless,
     &postcss::PostCss,
     &vite::Vite,
     &react::React,
@@ -530,6 +536,9 @@ mod tests {
                 "knex",
                 "sequelize-cli",
                 "typeorm",
+                "pm2",
+                "nodemon",
+                "serverless",
                 "postcss",
                 "vite",
                 "react",

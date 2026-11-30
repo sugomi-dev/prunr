@@ -380,4 +380,14 @@ mod tests {
         assert_eq!(uri(Path::new("C:/a b")), "file:///C%3A/a%20b");
         assert_eq!(super::path("file:///a%zz"), Some(PathBuf::from("/a%zz")));
     }
+
+    #[test]
+    fn a_windows_uri_is_a_path_on_its_drive() {
+        let windows = Path::new("C:/a b/c.js");
+        assert_eq!(super::path(&uri(windows)).unwrap(), windows);
+        assert_eq!(
+            super::path("file:///c%3A/x.js"),
+            Some(PathBuf::from("c:/x.js"))
+        );
+    }
 }

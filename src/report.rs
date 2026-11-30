@@ -414,8 +414,14 @@ pub fn counts(findings: &[Finding], stale: &[Finding], project: &Project, rules:
         out.push_str(&format!("  {kind:<22}{count}\n"));
     }
     out.push_str("\nby package:\n");
+    let width = packages
+        .keys()
+        .map(|dir| dir.len() + 2)
+        .max()
+        .unwrap_or(0)
+        .max(22);
     for (dir, count) in packages {
-        out.push_str(&format!("  {dir:<22}{count}\n"));
+        out.push_str(&format!("  {dir:<width$}{count}\n"));
     }
     out + &summary(findings, stale, rules)
 }

@@ -1,5 +1,3 @@
-const { capitalize } = require("./plop/helpers");
-
 module.exports = function (plop) {
-  plop.setHelper("capitalize", capitalize);
+  plop.setGenerator("component", { prompts: [], actions: [] });
 };

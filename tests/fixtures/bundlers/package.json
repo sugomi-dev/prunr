@@ -7,7 +7,6 @@
   },
   "preconstruct": { "entrypoints": ["preconstruct.ts"] },
   "dependencies": {
-    "@company/runtime": "^1.0.0",
     "@swc/helpers": "^0.5.0"
   },
   "devDependencies": {

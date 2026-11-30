@@ -176,7 +176,7 @@ mod tests {
         );
         assert_eq!(
             found.production_packages,
-            declared(&["@angular/compiler", "rxjs", "zone.js"])
+            declared(&["@angular/compiler", "rxjs", "tslib", "zone.js"])
         );
     }
 

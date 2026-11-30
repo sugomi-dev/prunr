@@ -120,7 +120,8 @@ fn yaml_packages(text: &str) -> Vec<String> {
     items
 }
 
-/// JSON with its `//` and `/* */` comments taken out (rush.json allows them).
+/// JSON with its `//` and `/* */` comments taken out (rush.json allows them), and the commas
+/// before a `}` or `]` (`wrangler.jsonc`, `tsconfig.json`).
 pub(crate) fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -157,6 +158,13 @@ pub(crate) fn without_comments(text: &str) -> String {
                     }
                     previous = c;
                 }
+            }
+            ('}' | ']', _) => {
+                let end = out.trim_end().len();
+                if out[..end].ends_with(',') {
+                    out.remove(end - 1);
+                }
+                out.push(c);
             }
             _ => out.push(c),
         }

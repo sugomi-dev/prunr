@@ -1200,6 +1200,58 @@ fn fix_removes_what_check_reports_until_nothing_more_can_go() {
 }
 
 #[test]
+fn fix_test_only_removes_what_only_tests_use_and_lists_the_imports_it_breaks() {
+    let dir = copy_tree("fix-test-only");
+    let root = dir.path();
+    let tests = [
+        read(root, "test/math.test.js"),
+        read(root, "test/shutdown.test.js"),
+    ];
+    let plain = run_in(root, &["fix"]);
+    assert_eq!(plain.code, 1);
+    assert!(root.join("src/shutdown.js").exists(), "only with --test-only");
+    assert_eq!(
+        plain.stdout,
+        "unused-file           src/shutdown.js (only tests use it)\n\
+         unused-export         src/math.js: mul (only tests use it)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let dry = run_in(root, &["fix", "--test-only", "--dry-run"]);
+    assert!(
+        dry.stdout.ends_with(
+            "\ntests to review, the imports they would lose:\n\
+             \x20 test/math.test.js:1: mul from src/math.js\n\
+             \x20 test/shutdown.test.js:2: src/shutdown.js\n"
+        ),
+        "{}",
+        dry.stdout
+    );
+    assert!(root.join("src/shutdown.js").exists());
+    let run = run_in(root, &["fix", "--test-only"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-file           src/shutdown.js (only tests use it)\n\
+         fixed unused-export         src/math.js: mul (only tests use it)\n\
+         \ntests to review, the imports they lost:\n\
+         \x20 test/math.test.js:1: mul from src/math.js\n\
+         \x20 test/shutdown.test.js:2: src/shutdown.js\n\
+         \nunresolved-require    test/shutdown.test.js: ../src/shutdown (warning)\n\
+         \nerrors: 0, warnings: 1\n"
+    );
+    assert!(!root.join("src/shutdown.js").exists());
+    assert_eq!(read(root, "src/math.js"), "exports.add = (a, b) => a + b;\n");
+    assert_eq!(
+        [
+            read(root, "test/math.test.js"),
+            read(root, "test/shutdown.test.js"),
+        ],
+        tests,
+        "tests are never edited"
+    );
+}
+
+#[test]
 fn fix_dry_run_says_what_it_would_do_and_changes_nothing() {
     let dir = copy_tree("fix");
     let before = read(dir.path(), "src/index.js");

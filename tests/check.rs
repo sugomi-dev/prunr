@@ -2208,7 +2208,12 @@ fn jest_mocks_and_module_name_mapper_resolve_their_names() {
 fn vite_resolve_alias_resolves_its_names() {
     let run = check("aliases/vite");
     assert_eq!(run.code, 0, "{}", run.stdout);
-    assert_eq!(run.stdout, "No findings.\n");
+    assert_eq!(
+        run.stdout,
+        "unresolved-require    src/main.js: @/generated/data.json (warning)\n\
+         \nerrors: 0, warnings: 1\n",
+        "a name an alias maps to nothing is reported as the code writes it"
+    );
 }
 
 #[test]

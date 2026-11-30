@@ -523,7 +523,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -1488,7 +1488,10 @@ fn npm_workspaces_are_one_graph_with_dependencies_per_package() {
 
 #[test]
 fn workspace_shows_only_the_findings_of_one_package_on_the_whole_graph() {
-    let run = prunr("workspaces-npm", &["check", "--workspace", "packages/shared"]);
+    let run = prunr(
+        "workspaces-npm",
+        &["check", "--workspace", "packages/shared"],
+    );
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert_eq!(
         run.stdout,
@@ -1498,19 +1501,25 @@ fn workspace_shows_only_the_findings_of_one_package_on_the_whole_graph() {
          \nerrors: 3, warnings: 0\n",
         "the export app uses stays alive"
     );
-    let run = prunr("workspaces-npm", &["check", "--workspace", "./packages/app/"]);
+    let run = prunr(
+        "workspaces-npm",
+        &["check", "--workspace", "./packages/app/"],
+    );
     assert_eq!(
         run.stdout,
         "missing-dependency    packages/app/src/index.js: lodash\n\nerrors: 1, warnings: 0\n"
     );
     let run = prunr("workspaces-npm", &["check", "--workspace", "."]);
     assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let run = prunr("baseline", &["check", "--workspace", "."]);
+    assert!(
+        run.stdout.contains("stale-baseline"),
+        "the baseline of the package: {}",
+        run.stdout
+    );
     let run = prunr("workspaces-npm", &["check", "--workspace", "packages/nope"]);
     assert_eq!(run.code, 2);
-    assert_eq!(
-        run.stderr,
-        "error: unknown workspace `packages/nope`\n"
-    );
+    assert_eq!(run.stderr, "error: unknown workspace `packages/nope`\n");
 }
 
 #[test]
@@ -1541,6 +1550,22 @@ fn summary_counts_the_findings_by_kind_and_by_package() {
          \nby package:\n\
          \x20 .                     3\n\
          \nerrors: 2, warnings: 1\n"
+    );
+    let run = prunr("baseline", &["check", "--summary"]);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-export         1\n\
+         \x20 stale-baseline        1\n\
+         \nby package:\n\
+         \x20 .                     2\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let run = prunr("pnpm-catalog", &["check", "--workspace", ".", "--summary"]);
+    assert!(
+        run.stdout.contains("  unused-catalog-entry  2\n"),
+        "a catalog entry is in the root: {}",
+        run.stdout
     );
     let run = prunr("clean", &["check", "--summary"]);
     assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));

@@ -203,6 +203,20 @@ impl Finding {
             | Self::UnusedCatalogEntry { .. } => vec![],
         }
     }
+
+    /// The directory of the package of the repository the finding is in: empty for the root
+    /// one. A cycle is in the package of its first file; a catalog entry, in the root.
+    pub fn workspace<'a>(&'a self, project: &'a Project) -> &'a str {
+        let dir = |file: &FileId| project.workspaces[project.workspace_of(file)].dir.as_str();
+        match self {
+            Self::UnusedDependency { workspace, .. }
+            | Self::MisplacedDependency { workspace, .. }
+            | Self::MissingBinary { workspace, .. } => workspace.as_deref().unwrap_or_default(),
+            Self::UnusedCatalogEntry { .. } => "",
+            Self::CircularImport { cycle } => dir(&cycle[0]),
+            finding => dir(finding.files()[0]),
+        }
+    }
 }
 
 fn is_false(value: &bool) -> bool {

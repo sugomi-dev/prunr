@@ -12,7 +12,8 @@ use crate::project::{FileId, Project};
 use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
-     | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] \
+     | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] \
+     [--include <kinds>] [--exclude <kinds>] \
      | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
      | prunr schema \
@@ -27,6 +28,8 @@ enum Format {
     Sarif,
     CodeClimate,
     Markdown,
+    /// Counts by kind and by package (`--summary`).
+    Summary,
 }
 
 /// The kinds of findings a command reports: `--include` (all when none) minus `--exclude`, both
@@ -75,6 +78,8 @@ struct CheckOptions<'a> {
     production: bool,
     /// Only report findings that this git commit does not have.
     since: Option<&'a str>,
+    /// Only report the findings of the package of the repository in this directory.
+    workspace: Option<&'a str>,
 }
 
 /// The options of `prunr check`, or `None` when they are not valid.
@@ -84,6 +89,7 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
         kinds: Kinds::default(),
         production: false,
         since: None,
+        workspace: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -93,6 +99,11 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
             "--sarif" => Format::Sarif,
             "--codeclimate" => Format::CodeClimate,
             "--markdown" => Format::Markdown,
+            "--summary" => Format::Summary,
+            "--workspace" => {
+                options.workspace = Some(args.next()?);
+                continue;
+            }
             "--production" => {
                 options.production = true;
                 continue;
@@ -254,6 +265,17 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         findings.retain(&keep);
         known.retain(&keep);
     }
+    if let Some(dir) = options.workspace {
+        let dir = match dir.trim_start_matches("./").trim_end_matches('/') {
+            "." => "",
+            dir => dir,
+        };
+        if !project.workspaces.iter().any(|w| w.dir == dir) {
+            return Err(format!("unknown workspace `{dir}`"));
+        }
+        findings.retain(|finding| finding.workspace(&project) == dir);
+        known.retain(|finding| finding.workspace(&project) == dir);
+    }
     let mut diff = baseline::diff(findings, &known);
     if let Some(base) = options.since {
         let before = findings_at(root, base, &config)?;
@@ -267,6 +289,7 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         Format::Sarif => report::sarif(fresh, stale, &project, rules),
         Format::CodeClimate => report::codeclimate(fresh, stale, &project, rules),
         Format::Markdown => report::markdown(fresh, stale, &project, rules),
+        Format::Summary => report::counts(fresh, stale, &project, rules),
     };
     let _ = out.write_all(text.as_bytes());
     Ok(u8::from(fails(&diff, &config)))

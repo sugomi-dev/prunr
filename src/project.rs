@@ -2059,6 +2059,31 @@ mod tests {
     }
 
     #[test]
+    fn what_a_declaration_file_imports_is_only_types() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{ "name": "odm", "types": "./types/index.d.ts" }"#,
+            ),
+            (
+                "types/index.d.ts",
+                "import { x } from \"./models\";\nexport * from \"./models\";\n",
+            ),
+            ("types/models.ts", "export const x = 1;\n"),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let file = &project.files["types/index.d.ts"];
+        assert!(file.facts.requires.iter().all(|require| require.type_only));
+        assert!(
+            file.facts
+                .reexports
+                .iter()
+                .all(|reexport| reexport.type_only)
+        );
+        assert!(file.edges.iter().all(|edge| edge.type_only));
+    }
+
+    #[test]
     fn the_binaries_a_package_declares_are_entries() {
         let dir = project(&[
             (

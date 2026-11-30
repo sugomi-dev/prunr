@@ -75,6 +75,20 @@ impl Resolver {
             ) => self.plain.resolve_file(from, specifier),
             resolved => resolved,
         };
+        // A file a bundler compiles (`.mdx`, `.vue`) has the tsconfig `paths` of the TypeScript
+        // beside it, though the tsconfig includes only scripts.
+        let compiled = from.extension().is_some_and(|ext| {
+            matches!(
+                ext.to_str(),
+                Some("mdx" | "md" | "vue" | "svelte" | "astro")
+            )
+        });
+        let resolved = match resolved {
+            Err(_) if !local && compiled => self
+                .inner
+                .resolve_file(from.with_extension("ts"), specifier),
+            resolved => resolved,
+        };
         match resolved {
             Ok(resolution) if local || !in_node_modules(resolution.path()) => {
                 Target::File(canonical(resolution.path()))

@@ -73,9 +73,16 @@ Every false positive this check found in prunr became a fixture and a fix.
 - It runs without `node_modules` and without running the configs
   ([Reading without running](#reading-without-running)).
 
+## Plugins
+
+prunr covers the tools of Knip's 223 plugins (the list is in [Frameworks](frameworks.md)),
+reading the configs without running them. Some read less than in Knip, because what is missing
+only shows up when the config runs or needs a compiler: the `class` and `<script>` blocks of
+Marko templates, Ember's `importSync`, Taskfile `includes`, object options in a YAML config, and
+options only the command line passes (`mastra dev --dir`, `cdk --app`).
+
 ## What Knip has that prunr does not
 
-- More plugins (prunr has about 65).
 - Reporting exports inside namespaces.
 
 See also [Migrating from Knip](migrating-from-knip.md).

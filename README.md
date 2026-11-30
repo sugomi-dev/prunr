@@ -235,9 +235,10 @@ Playwright, Vite...) are read as text, never executed.
 `--since` and diff annotations to block only what is new in the PR, and a `prunr fix` that
 deletes dead code and cleans up `package.json`.
 
-**When Knip is the better choice.** On a project that is only ESM and TypeScript, Knip has many
-more plugins (prunr knows about 65 tools and frameworks; Knip, over a hundred) and more mileage. prunr pays off when there is CommonJS in the mix, or when speed
-and a single tool matter more.
+**When Knip is the better choice.** On a project that is only ESM and TypeScript, Knip has more
+mileage, and it runs the configs, so it sees what a config builds with code. prunr covers every
+tool Knip has a plugin for, reading the configs without running them. prunr pays off when there
+is CommonJS in the mix, or when speed and a single tool matter more.
 
 ## Contributing
 

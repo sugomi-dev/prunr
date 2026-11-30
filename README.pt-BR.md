@@ -224,10 +224,11 @@ Vitest, Playwright, Vite...) são lidas como texto, nunca executadas.
 vez, `--since` e anotações no diff para barrar só o que é novo no PR, e um `prunr fix` que apaga
 o código morto e limpa o `package.json`.
 
-**Quando o Knip é a melhor escolha.** Num projeto só em ESM e TypeScript, o Knip tem bem mais
-plugins (o prunr conhece uns 65 frameworks e ferramentas; o Knip, mais de cem) e mais tempo de
-estrada. O prunr vale a pena quando há CommonJS no meio, ou quando a
-velocidade e uma ferramenta só pesam mais.
+**Quando o Knip é a melhor escolha.** Num projeto só em ESM e TypeScript, o Knip tem mais tempo
+de estrada e executa as configurações, então vê o que uma configuração monta com código. O prunr
+cobre todas as ferramentas para as quais o Knip tem plugin, lendo as configurações sem
+executá-las. O prunr vale a pena quando há CommonJS no meio, ou quando a velocidade e uma
+ferramenta só pesam mais.
 
 ## Contribuindo
 

@@ -75,9 +75,17 @@ Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma
 - `misplaced-dependency` (em `dependencies`, mas só os testes usam) e `circular-import`.
 - Roda sem `node_modules` e sem executar as configurações ([Ler sem executar](#ler-sem-executar)).
 
+## Plugins
+
+O prunr cobre as ferramentas dos 223 plugins do Knip (a lista está em
+[Frameworks](frameworks.md)), lendo as configurações sem executá-las. Alguns leem menos que no
+Knip, porque o que falta só aparece executando a configuração ou exige um compilador: os blocos
+`class` e `<script>` dos templates do Marko, o `importSync` do Ember, os `includes` do Taskfile, as
+opções em objeto de uma configuração YAML, e as opções que só a linha de comando passa (o `--dir`
+do `mastra dev`, o `--app` do `cdk`).
+
 ## O que o Knip tem a mais
 
-- Mais plugins (o prunr tem cerca de 65).
 - O relatório de `exports` em namespaces.
 
 Veja também [Migrando do Knip](en/migrating-from-knip.md).

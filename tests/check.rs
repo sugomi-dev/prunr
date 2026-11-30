@@ -1625,6 +1625,30 @@ fn summary_counts_the_findings_by_kind_and_by_package() {
         "a catalog entry is in the root: {}",
         run.stdout
     );
+    let dir = tempfile::tempdir().unwrap();
+    let long = "packages/a-package-with-a-long-name";
+    for (file, text) in [
+        (
+            "package.json",
+            r#"{ "private": true, "workspaces": ["packages/*"] }"#,
+        ),
+        ("prunr.json", r#"{ "entries": { "production": [] } }"#),
+        (
+            "packages/a-package-with-a-long-name/package.json",
+            r#"{ "private": true }"#,
+        ),
+        ("packages/a-package-with-a-long-name/dead.js", ""),
+    ] {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let run = run_in(dir.path(), &["check", "--summary"]);
+    assert!(
+        run.stdout.contains(&format!("\n  {long}  1\n")),
+        "a long name keeps a gap before its count: {}",
+        run.stdout
+    );
     let run = prunr("clean", &["check", "--summary"]);
     assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
     let run = prunr("clean", &["check", "--summary", "--json"]);

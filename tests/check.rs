@@ -2126,6 +2126,32 @@ fn the_structured_reports_list_stale_baseline_entries_too() {
 }
 
 #[test]
+fn strict_mode_holds_each_package_to_its_own_dependencies() {
+    // Hoisting makes it all work in the repository, so without `--strict` there is nothing.
+    assert_eq!(check("strict-mode").stdout, "No findings.\n");
+    assert_eq!(
+        prunr("strict-mode", &["check", "--production"]).stdout,
+        "No findings.\n"
+    );
+    // Installed alone, a package has only its own `dependencies` and peers: not the root's, not
+    // its `devDependencies`. An import of types only is gone once compiled, unless the
+    // declarations the package publishes have it. A required peer nothing uses is unused.
+    let run = prunr("strict-mode", &["check", "--strict"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-dependency     graphql (packages/lib)\n\
+         unused-dependency     lodash\n\
+         missing-dependency    packages/app/src/index.js: lodash\n\
+         missing-dependency    packages/lib/src/index.ts: lodash\n\
+         missing-dependency    packages/lib/src/index.ts: zod\n\
+         missing-dependency    packages/lib/types.d.ts: csstype\n\
+         \n\
+         errors: 6, warnings: 0\n"
+    );
+}
+
+#[test]
 fn production_mode_reports_only_what_goes_to_production() {
     let run = check("production-mode");
     assert_eq!(run.code, 1);

@@ -709,8 +709,14 @@ fn baseline_records_only_what_the_rules_and_ignore_report() {
     assert_eq!(run.stdout, "wrote .prunr-baseline.json: 2 findings\n");
     let baseline = std::fs::read_to_string(dir.path().join(".prunr-baseline.json")).unwrap();
     assert!(baseline.contains("unused-export"), "{baseline}");
-    assert!(baseline.contains("unresolved-require"), "an error under the rules: {baseline}");
-    assert!(!baseline.contains("circular-import"), "a warning under the rules");
+    assert!(
+        baseline.contains("unresolved-require"),
+        "an error under the rules: {baseline}"
+    );
+    assert!(
+        !baseline.contains("circular-import"),
+        "a warning under the rules"
+    );
     assert!(!baseline.contains("left-pad"), "off in the rules");
     assert!(!baseline.contains("stub"), "ignored");
 }

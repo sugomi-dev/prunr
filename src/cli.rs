@@ -356,14 +356,20 @@ fn changed(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
 
 fn baseline_command(root: &Path, out: &mut impl Write) -> Result<u8, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
-    let (_, findings) = analyze(root, &config)?;
+    let (project, mut findings) = analyze(root, &config)?;
+    let kinds = Kinds::default();
+    findings.retain(reported(
+        &config,
+        &kinds,
+        project.matching(&config.ignored_files())?,
+    ));
     let Some(path) = &config.baseline else {
         return Err(format!(
             "set baseline in {} to use prunr baseline",
             crate::config::FILE_NAME
         ));
     };
-    let count = baseline::write(&root.join(path), &findings)?;
+    let count = baseline::write(&root.join(path), &findings, &config.rules)?;
     let _ = writeln!(out, "wrote {path}: {count} findings");
     Ok(0)
 }

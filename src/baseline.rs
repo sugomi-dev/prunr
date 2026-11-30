@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use crate::checks::Finding;
+use crate::config::Rules;
 
 /// The findings in the baseline file at `path`; none when it does not exist yet.
 pub fn read(path: &Path) -> Result<Vec<Finding>, String> {
@@ -20,9 +21,13 @@ fn name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Writes the findings that are errors, sorted, so the file is the same for the same findings.
-pub fn write(path: &Path, findings: &[Finding]) -> Result<usize, String> {
-    let mut errors: Vec<&Finding> = findings.iter().filter(|f| !f.is_warning()).collect();
+/// Writes the findings that are errors under `rules`, sorted, so the file is the same for the
+/// same findings.
+pub fn write(path: &Path, findings: &[Finding], rules: &Rules) -> Result<usize, String> {
+    let mut errors: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| !f.is_warning_under(rules))
+        .collect();
     errors.sort();
     let text = serde_json::to_string_pretty(&errors).expect("findings serialize") + "\n";
     std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", name(path)))?;
@@ -81,7 +86,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("baseline.json");
         let findings = [export("b.js", "x"), warning(), export("a.js", "y")];
-        assert_eq!(write(&path, &findings), Ok(2));
+        assert_eq!(write(&path, &findings, &Rules::default()), Ok(2));
         assert_eq!(
             read(&path),
             Ok(vec![export("a.js", "y"), export("b.js", "x")])
@@ -98,9 +103,19 @@ mod tests {
     fn writing_the_same_findings_twice_gives_the_same_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("baseline.json");
-        write(&path, &[export("a.js", "y"), export("b.js", "x")]).unwrap();
+        write(
+            &path,
+            &[export("a.js", "y"), export("b.js", "x")],
+            &Rules::default(),
+        )
+        .unwrap();
         let first = std::fs::read(&path).unwrap();
-        write(&path, &[export("b.js", "x"), export("a.js", "y")]).unwrap();
+        write(
+            &path,
+            &[export("b.js", "x"), export("a.js", "y")],
+            &Rules::default(),
+        )
+        .unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), first);
     }
 
@@ -120,7 +135,7 @@ mod tests {
     fn a_baseline_it_cannot_write_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("missing-dir/baseline.json");
-        assert!(write(&path, &[]).is_err());
+        assert!(write(&path, &[], &Rules::default()).is_err());
     }
 
     #[test]

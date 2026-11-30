@@ -905,6 +905,7 @@ impl Project {
             })
         };
         let target_of = |file: &mut File, from: &Path, specifier: &str| {
+            let written = specifier;
             let aliased = aliased(from, specifier);
             let specifier = aliased.as_deref().unwrap_or(specifier);
             match workspace_file(specifier) {
@@ -952,7 +953,8 @@ impl Project {
                     {
                         target = Target::File(root.join(id));
                     }
-                    file.link(target, specifier, &paths)
+                    // What resolves to nothing is reported as the code writes it.
+                    file.link(target, written, &paths)
                 }
             }
         };

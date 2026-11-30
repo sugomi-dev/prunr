@@ -97,12 +97,12 @@ em [Configuração](docs/guide/configuration.md).
 
 | Comando | O que faz |
 |---|---|
-| `prunr check` | Lista os achados. `--json` para máquinas, `--github` para anotações no PR, `--sarif` para code scanning, `--codeclimate` para o Code Quality do GitLab, `--markdown` para um comentário de PR, `--since <ref>` para só o que é novo, `--production` para só o que vai para produção, `--include`/`--exclude <tipos>` para escolher os tipos de achado. |
-| `prunr fix` | Remove o código morto e as dependências sem uso. `--dry-run` mostra sem mudar nada; `--format` roda o Biome ou o Prettier do projeto no que mudou; `--include`/`--exclude <tipos>` como no `check`. |
+| `prunr check` | Lista os achados. `--json` para máquinas, `--github` para anotações no PR, `--sarif` para code scanning, `--codeclimate` para o Code Quality do GitLab, `--markdown` para um comentário de PR, `--since <ref>` para só o que é novo, `--production` para só o que vai para produção, `--include`/`--exclude <tipos>` para escolher os tipos de achado, `--workspace <pasta>` para um pacote de um monorepo, `--summary` para a contagem por tipo e por pacote. |
+| `prunr fix` | Remove o código morto e as dependências sem uso. `--dry-run` mostra sem mudar nada; `--format` roda o Biome ou o Prettier do projeto no que mudou; `--test-only` remove também o que só os testes usam e lista os imports de teste que quebram; `--include`/`--exclude <tipos>` como no `check`. |
 | `prunr why <alvo>` | Explica um arquivo (a cadeia de imports desde uma entrada), um `arquivo:export` (quem o usa) ou um pacote (os arquivos, scripts e ferramentas que precisam dele). |
 | `prunr init` | Cria um `prunr.json` a partir do `package.json`, e da config do Knip quando houver uma. |
 | `prunr baseline` | Grava os achados atuais, para adotar o prunr sem consertar tudo de uma vez. |
-| `prunr lsp` | Um language server por stdio: os achados viram diagnósticos no editor. |
+| `prunr lsp` | Um language server por stdio: os achados viram diagnósticos no editor, com correções rápidas e o `prunr why` ao passar o mouse. |
 | `prunr schema` | Imprime o JSON Schema do `prunr.json`. |
 
 O `check` sai com `0` sem achados (ou só com avisos), `1` com achados e `2` quando não consegue
@@ -158,6 +158,8 @@ Cada achado novo vira uma anotação na linha certa do diff. Para um código leg
 - [Ignorar no código](docs/guide/ignore.md): exports públicos de propósito.
 - [CI e código legado](docs/guide/ci.md): anotações, `--since` e baseline.
 - [Editores](docs/guide/editors.md): o `prunr lsp` no VS Code, no Neovim, no Helix e em outros editores.
+- [prunr e Knip em números](docs/guide/prunr-vs-knip.md): tempo e achados nos mesmos 100 projetos
+  open source.
 
 ## O que fica de fora
 

@@ -95,12 +95,12 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 
 | Command | What it does |
 |---|---|
-| `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--include`/`--exclude <kinds>` to pick the kinds of findings. |
-| `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--include`/`--exclude <kinds>` as in `check`. |
+| `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package. |
+| `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
 | `prunr why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
 | `prunr init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |
 | `prunr baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
-| `prunr lsp` | A language server over stdio: the findings become diagnostics in the editor. |
+| `prunr lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `prunr why` on hover. |
 | `prunr schema` | Prints the JSON Schema of `prunr.json`. |
 
 `check` exits with `0` when there are no findings (or only warnings), `1` when there are
@@ -167,6 +167,8 @@ does. See [CI and legacy code](docs/guide/en/ci.md).
 - [Editors](docs/guide/en/editors.md): `prunr lsp` in VS Code, Neovim, Helix and other editors.
 - [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `prunr init` translates, the
   options and findings side by side, and what changes in behavior.
+- [prunr and Knip in numbers](docs/guide/en/prunr-vs-knip.md): time and findings on the same 100
+  open source projects.
 
 The guide is also available in [Portuguese](docs/guide/).
 

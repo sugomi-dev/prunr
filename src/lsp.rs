@@ -422,16 +422,18 @@ mod tests {
             ),
             ("index.js", "console.log(require(\"./a\").used);\n"),
             ("a.js", "exports.used = 1;\n\nexports.unused = 2;\n"),
+            ("b.js", "  const b = \"é\";\n"),
         ]);
         let root = crate::resolve::canonical(dir.path());
         let (client, handle) = start(Path::new("/"), json!({ "rootUri": uri(&root) }));
+        // The range covers the name of the finding, or the line of a finding without one.
         assert_eq!(
-            published(&client, &root, 2),
+            published(&client, &root, 3),
             [
                 (
                     "a.js".into(),
                     json!([{
-                        "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } },
+                        "range": { "start": { "line": 2, "character": 8 }, "end": { "line": 2, "character": 14 } },
                         "severity": 1,
                         "code": "unused-export",
                         "source": "prunr",
@@ -439,9 +441,19 @@ mod tests {
                     }])
                 ),
                 (
+                    "b.js".into(),
+                    json!([{
+                        "range": { "start": { "line": 0, "character": 2 }, "end": { "line": 0, "character": 16 } },
+                        "severity": 1,
+                        "code": "unused-file",
+                        "source": "prunr",
+                        "message": "b.js"
+                    }])
+                ),
+                (
                     "package.json".into(),
                     json!([{
-                        "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } },
+                        "range": { "start": { "line": 2, "character": 5 }, "end": { "line": 2, "character": 13 } },
                         "severity": 2,
                         "code": "unused-dependency",
                         "source": "prunr",
@@ -452,6 +464,7 @@ mod tests {
         );
         std::fs::write(root.join("a.js"), "exports.used = 1;\n").unwrap();
         std::fs::write(root.join("package.json"), "{}\n").unwrap();
+        std::fs::remove_file(root.join("b.js")).unwrap();
         notify(&client, "textDocument/didChange", json!({}));
         notify(
             &client,
@@ -459,9 +472,10 @@ mod tests {
             json!({ "textDocument": { "uri": uri(&root.join("a.js")) } }),
         );
         assert_eq!(
-            published(&client, &root, 2),
+            published(&client, &root, 3),
             [
                 ("a.js".into(), json!([])),
+                ("b.js".into(), json!([])),
                 ("package.json".into(), json!([]))
             ]
         );

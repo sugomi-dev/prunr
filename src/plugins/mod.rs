@@ -19,6 +19,7 @@ mod drizzle;
 mod electron;
 mod eleventy;
 mod expo;
+mod filesystem_routing;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
@@ -34,7 +35,9 @@ mod playwright;
 mod pm2;
 mod postcss;
 mod react;
+mod react_email;
 mod react_router;
+mod remotion;
 mod runners;
 mod sentry;
 mod sequelize;
@@ -42,6 +45,7 @@ mod serverless;
 mod static_config;
 mod svelte;
 mod sveltekit;
+mod tanstack_router;
 mod tools;
 mod typeorm;
 mod typescript;
@@ -301,6 +305,11 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    // React, mobile, Astro and documentation sites
+    &tanstack_router::TanStackRouter,
+    &filesystem_routing::FilesystemRouting,
+    &react_email::ReactEmail,
+    &remotion::Remotion,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -635,7 +644,11 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                "@tanstack/react-router",
+                "filesystem-routing",
+                "react-email",
+                "remotion"
             ]
         );
     }

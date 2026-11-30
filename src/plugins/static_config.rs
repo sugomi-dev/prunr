@@ -122,6 +122,133 @@ pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
     .unwrap_or_default()
 }
 
+/// The options of each call, or `new`, of what a file takes from `module` (`createMDX({ ... })`
+/// after `import createMDX from "@next/mdx"`, `new VitePlugin({ ... })` after
+/// `const { VitePlugin } = require(...)`, or `require(module)({ ... })`): the first argument,
+/// as JSON, wherever its top-level statements hold the call, also inside objects, arrays and
+/// other calls (`plugins: [routing({ dir: "src/views" })]`).
+pub fn imported_calls(source: &str, path: &Path, module: &str) -> Vec<Value> {
+    parse(source, path, |body, scope| {
+        let names = imported(body, module);
+        let mut found = Vec::new();
+        for statement in body {
+            let expressions: Vec<&Expression> = match statement {
+                Statement::ExportDefaultDeclaration(export) => {
+                    export.declaration.as_expression().into_iter().collect()
+                }
+                Statement::ExpressionStatement(statement) => vec![&statement.expression],
+                statement => variables(statement)
+                    .into_iter()
+                    .flat_map(|declaration| &declaration.declarations)
+                    .filter_map(|declarator| declarator.init.as_ref())
+                    .collect(),
+            };
+            for expression in expressions {
+                calls_in(expression, &names, module, scope, &mut found);
+            }
+        }
+        found
+    })
+    .unwrap_or_default()
+}
+
+/// The names a file binds to what it imports or requires from `module`.
+fn imported<'s>(body: &'s [Statement], module: &str) -> Vec<&'s str> {
+    let mut names = Vec::new();
+    for statement in body {
+        if let Statement::ImportDeclaration(import) = statement
+            && import.source.value == module
+        {
+            let specifiers = import.specifiers.iter().flatten();
+            names.extend(specifiers.map(|specifier| specifier.local().name.as_str()));
+        }
+        for declarator in variables(statement)
+            .into_iter()
+            .flat_map(|d| &d.declarations)
+        {
+            if !declarator
+                .init
+                .as_ref()
+                .is_some_and(|init| requires(init, module))
+            {
+                continue;
+            }
+            match &declarator.id {
+                BindingPattern::BindingIdentifier(id) => names.push(id.name.as_str()),
+                BindingPattern::ObjectPattern(object) => {
+                    names.extend(object.properties.iter().filter_map(|property| {
+                        match &property.value {
+                            BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
+                            _ => None,
+                        }
+                    }))
+                }
+                _ => {}
+            }
+        }
+    }
+    names
+}
+
+/// Whether an expression is `require(module)`.
+fn requires(expression: &Expression, module: &str) -> bool {
+    matches!(expression.get_inner_expression(), Expression::CallExpression(call)
+    if matches!(&call.callee, Expression::Identifier(id) if id.name == "require")
+        && matches!(
+            call.arguments.first().and_then(|a| a.as_expression()),
+            Some(Expression::StringLiteral(literal)) if literal.value == module
+        ))
+}
+
+/// The options of the calls of `names` (or of `require(module)`) in an expression.
+fn calls_in(
+    expression: &Expression,
+    names: &[&str],
+    module: &str,
+    scope: &Scope,
+    found: &mut Vec<Value>,
+) {
+    let mut call = |callee: &Expression, arguments: &[oxc_ast::ast::Argument]| {
+        let called = match callee.get_inner_expression() {
+            Expression::Identifier(id) => names.contains(&id.name.as_str()),
+            callee => requires(callee, module),
+        };
+        if called {
+            let options = arguments
+                .first()
+                .and_then(|argument| argument.as_expression());
+            found.push(options.map_or(Value::Null, |options| value(options, scope)));
+        }
+        calls_in(callee, names, module, scope, found);
+        for argument in arguments
+            .iter()
+            .filter_map(|argument| argument.as_expression())
+        {
+            calls_in(argument, names, module, scope, found);
+        }
+    };
+    match expression.get_inner_expression() {
+        Expression::CallExpression(c) => call(&c.callee, &c.arguments),
+        Expression::NewExpression(new) => call(&new.callee, &new.arguments),
+        Expression::AssignmentExpression(assignment) => {
+            calls_in(&assignment.right, names, module, scope, found)
+        }
+        Expression::ArrayExpression(array) => {
+            for element in array.elements.iter().filter_map(|e| e.as_expression()) {
+                calls_in(element, names, module, scope, found);
+            }
+        }
+        Expression::ObjectExpression(object) => {
+            for property in &object.properties {
+                if let ObjectPropertyKind::ObjectProperty(property) = property {
+                    calls_in(&property.value, names, module, scope, found);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The text of a piece of a path: a string, or the file's folder (`__dirname`) as `./folder`.
 fn piece(expression: &Expression, scope: &Scope) -> Option<String> {
     match expression.get_inner_expression() {
@@ -365,5 +492,39 @@ mod tests {
         );
         let broken = constructed("new (", std::path::Path::new("x.ts"), "DataSource");
         assert!(broken.is_empty());
+    }
+
+    #[test]
+    fn the_options_of_the_calls_of_what_a_module_exports_are_read() {
+        let calls = |source: &str| imported_calls(source, Path::new("x.mjs"), "m");
+        let source = r#"
+            import make, { Named as Other } from "m";
+            import * as all from "m";
+            import { unrelated } from "n";
+            const { A, B: C, ...rest } = require("m"), plain = require("m"), no = require("n");
+            const [D] = require("m");
+            const other = require(), dynamic = require(name);
+            let unset;
+            const configured = make({ a: 1 });
+            export default unrelated({ plugins: [Other({ b: 2 }), [all()], { c: new A({ d: 3 }) }] });
+            module.exports = new C({ e: 4 }, extra);
+            plain(...spread);
+            require("m")({ f: 5 })(nested({ g: 6 }));
+            D({ ignored: true });
+            export function f() { make({ ignored: true }); }
+        "#;
+        assert_eq!(
+            calls(source),
+            vec![
+                json!({ "a": 1.0 }),
+                json!({ "b": 2.0 }),
+                Value::Null,
+                json!({ "d": 3.0 }),
+                json!({ "e": 4.0 }),
+                Value::Null,
+                json!({ "f": 5.0 }),
+            ]
+        );
+        assert!(calls("import x from 'm'; x(").is_empty());
     }
 }

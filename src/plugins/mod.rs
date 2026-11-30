@@ -14,6 +14,7 @@ mod angular;
 mod astro;
 mod bun;
 mod chartjs_node_canvas;
+mod ci;
 mod compile;
 mod docusaurus;
 mod drizzle;
@@ -22,6 +23,7 @@ mod eleventy;
 mod expo;
 mod gatsby;
 mod graphql_codegen;
+mod hooks;
 mod jest;
 mod knex;
 mod mdx;
@@ -37,6 +39,7 @@ mod package_managers;
 mod playwright;
 mod pm2;
 mod postcss;
+mod railway;
 mod react;
 mod react_router;
 mod runners;
@@ -316,6 +319,14 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &mise::Mise,
     &package_managers::Pnpm,
     &package_managers::Yarn,
+    &ci::GithubActions,
+    &ci::Travis,
+    &railway::Railway,
+    &hooks::PreCommit,
+    &hooks::GitHooks,
+    &tools::SIMPLE_GIT_HOOKS,
+    &tools::YORKIE,
+    &tools::NANO_STAGED,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -430,6 +441,29 @@ impl Contribution {
             static_config(&source, Path::new(name))
         };
         Some(config.unwrap_or_default())
+    }
+
+    /// A module a tool loads (relative to `root`), which can be hidden (`.pnpmfile.cjs`,
+    /// `.githooks/pre-push/check.js`) and so not one of the project's files: recorded as a file
+    /// the tool loads, and what it requires is used too.
+    fn module(&mut self, root: &Path, name: &str) {
+        let Ok(source) = std::fs::read_to_string(root.join(name)) else {
+            return;
+        };
+        self.files.push(format!("./{name}"));
+        let requires = crate::facts::analyze(&source, Path::new(name))
+            .map(|facts| facts.requires)
+            .unwrap_or_default();
+        let folder = Path::new(name).parent().unwrap_or(Path::new(""));
+        for require in requires {
+            let specifier = require.specifier;
+            if specifier.starts_with('.') {
+                self.files
+                    .push(format!("./{}", normalize(&folder.join(&specifier))));
+            } else if !nodejs_built_in_modules::is_nodejs_builtin_module(&specifier) {
+                self.reference(&specifier);
+            }
+        }
     }
 
     /// The first configuration file named `<stem>.<extension>` at `root`, read as [`Self::read`]
@@ -660,6 +694,14 @@ mod tests {
                 "mise",
                 "pnpm",
                 "yarn",
+                "github-actions",
+                "travis",
+                "railway",
+                "pre-commit",
+                "git-hooks",
+                "simple-git-hooks",
+                "yorkie",
+                "nano-staged",
             ]
         );
     }

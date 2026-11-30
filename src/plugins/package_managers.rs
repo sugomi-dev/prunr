@@ -2,8 +2,6 @@
 //! plugins and release in `.yarnrc.yml`), and the peer dependencies their `packageExtensions`
 //! add to installed packages, which are installed for them.
 
-use std::path::Path;
-
 use serde_json::Value;
 
 use super::{Context, Contribution, Plugin, yaml};
@@ -32,23 +30,6 @@ fn extended_peers(extensions: &Value, contribution: &mut Contribution) {
     }
 }
 
-/// A module the manager loads, which can be hidden (`.pnpmfile.cjs`) and so not part of the
-/// project's files: what it requires is used.
-fn hook(root: &Path, name: &str, contribution: &mut Contribution) {
-    let Ok(source) = std::fs::read_to_string(root.join(name)) else {
-        return;
-    };
-    contribution.files.push(format!("./{name}"));
-    let requires = crate::facts::analyze(&source, Path::new(name))
-        .map(|facts| facts.requires)
-        .unwrap_or_default();
-    for require in requires {
-        if !nodejs_built_in_modules::is_nodejs_builtin_module(&require.specifier) {
-            contribution.reference(&require.specifier);
-        }
-    }
-}
-
 impl Plugin for Pnpm {
     fn name(&self) -> &'static str {
         "pnpm"
@@ -60,7 +41,7 @@ impl Plugin for Pnpm {
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
         for name in [".pnpmfile.cjs", ".pnpmfile.mjs"] {
-            hook(context.root, name, contribution);
+            contribution.module(context.root, name);
         }
         extended_peers(&context.manifest["pnpm"]["packageExtensions"], contribution);
         let workspace =
@@ -81,7 +62,7 @@ impl Plugin for Yarn {
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
-        hook(context.root, "yarn.config.cjs", contribution);
+        contribution.module(context.root, "yarn.config.cjs");
         let config = std::fs::read_to_string(context.root.join(".yarnrc.yml")).unwrap_or_default();
         // The release it runs and its plugins: a path, or a `path:` with a `spec:`.
         for path in yaml::values(&config, &["yarnPath", "plugins", "path"])

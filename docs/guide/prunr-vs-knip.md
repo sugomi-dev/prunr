@@ -77,6 +77,7 @@ Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma
 
 ## O que o Knip tem a mais
 
+- Mais plugins (o prunr tem cerca de 65).
 - O relatório de `exports` em namespaces.
 
 Veja também [Migrando do Knip](en/migrating-from-knip.md).

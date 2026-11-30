@@ -75,6 +75,7 @@ Every false positive this check found in prunr became a fixture and a fix.
 
 ## What Knip has that prunr does not
 
+- More plugins (prunr has about 65).
 - Reporting exports inside namespaces.
 
 See also [Migrating from Knip](migrating-from-knip.md).

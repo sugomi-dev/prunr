@@ -15,6 +15,7 @@ mod astro;
 mod chartjs_node_canvas;
 mod compile;
 mod drizzle;
+mod graphql_codegen;
 mod jest;
 mod knex;
 mod mdx;
@@ -23,6 +24,7 @@ mod nest;
 mod next;
 mod nodemon;
 mod nuxt;
+mod nx;
 mod playwright;
 mod pm2;
 mod postcss;
@@ -564,6 +566,8 @@ mod tests {
                 "pm2",
                 "nodemon",
                 "serverless",
+                "nx",
+                "@graphql-codegen/cli",
                 "postcss",
                 "vite",
                 "react",
@@ -603,7 +607,10 @@ mod tests {
                 "typedoc",
                 "@changesets/cli",
                 "semantic-release",
-                "lefthook"
+                "lefthook",
+                "turbo",
+                "lerna",
+                "release-it"
             ]
         );
     }

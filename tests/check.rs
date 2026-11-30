@@ -2347,3 +2347,13 @@ fn pm2_apps_the_file_nodemon_runs_and_serverless_handlers_are_entries() {
         "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn turbo_nx_lerna_graphql_codegen_and_release_it_configs_are_read() {
+    let run = check("monorepo-tools");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

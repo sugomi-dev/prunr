@@ -721,6 +721,33 @@ mod tests {
     }
 
     #[test]
+    fn release_it_plugins_are_keys_its_hooks_commands_and_turbo_and_lerna_are_used() {
+        let dir = project(&[
+            (
+                ".release-it.json",
+                r#"{
+                    "plugins": { "@release-it/conventional-changelog": { "preset": "angular" }, "release-it-pnpm": {} },
+                    "hooks": { "before:init": ["npm test"], "after:bump": "auto-changelog -p" }
+                }"#,
+            ),
+            ("turbo.json", "{}"),
+            ("lerna.json", "{}"),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.packages,
+            declared(&[
+                "@release-it/conventional-changelog",
+                "lerna",
+                "release-it",
+                "release-it-pnpm",
+                "turbo",
+            ])
+        );
+        assert_eq!(found.scripts, strings(&["auto-changelog -p", "npm test"]));
+    }
+
+    #[test]
     fn yaml_values_take_scalars_flow_lists_and_block_lists_at_any_depth() {
         let source = "# top\nplugins: [a, 'b', ]\nother:\n  plugins:\n    - c # comment\n\n    \
                       - d:\n        x: 1\n    - e: { y: 2 }\n  next: 1\nlast:\n  handler: \"f\"\n\

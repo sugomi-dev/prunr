@@ -7,6 +7,8 @@ Dead code in a Node.js project, right in the editor:
 
 prunr follows CommonJS (`require`, `module.exports`) as well as ES modules and TypeScript.
 
+![An unused import and an unused export underlined in a CommonJS file, with the count of findings of each file in the explorer](https://raw.githubusercontent.com/sugomi-dev/prunr/main/editors/vscode/images/diagnostics.png)
+
 The extension starts `prunr lsp`, prunr's language server. The analysis, the `prunr.json` and the
 findings are the same as `prunr check` in the terminal or in CI, so what the editor shows is what
 CI fails on.

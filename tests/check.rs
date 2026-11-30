@@ -523,7 +523,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -2134,8 +2134,9 @@ fn strict_mode_holds_each_package_to_its_own_dependencies() {
         "No findings.\n"
     );
     // Installed alone, a package has only its own `dependencies` and peers: not the root's, not
-    // its `devDependencies`. An import of types only is gone once compiled, unless the
-    // declarations the package publishes have it. A required peer nothing uses is unused.
+    // its `devDependencies` (a peer also there is fine). An import of types only is gone once
+    // compiled, unless the declarations the package publishes have it. A required peer nothing
+    // uses is unused.
     let run = prunr("strict-mode", &["check", "--strict"]);
     assert_eq!(run.code, 1);
     assert_eq!(

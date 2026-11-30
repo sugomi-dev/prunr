@@ -214,18 +214,30 @@ impl Server<'_> {
             .iter()
             .map(|file| (file.clone(), Vec::new()))
             .collect();
-        for (kind, text, file, line, warning) in
-            crate::report::located(&fresh, &[], &analysis.project, rules)
-        {
+        let located = crate::report::located(&fresh, &[], &analysis.project, rules);
+        for (finding, (kind, text, file, line, warning)) in fresh.iter().zip(located) {
             let line = line.map_or(0, |line| line - 1);
-            let at = json!({ "line": line, "character": 0 });
-            files.entry(file).or_default().push(json!({
-                "range": { "start": at, "end": at },
+            let source = std::fs::read_to_string(self.root.join(&file)).unwrap_or_default();
+            let mut diagnostic = json!({
                 "severity": if warning { 2 } else { 1 },
                 "code": kind,
                 "source": "prunr",
                 "message": text,
-            }));
+            });
+            if let Finding::UnusedFile { .. } = finding {
+                // The whole file, faded as unnecessary: no line of it is the problem.
+                let end = json!({ "line": source.lines().count(), "character": 0 });
+                diagnostic["range"] = json!({ "start": { "line": 0, "character": 0 }, "end": end });
+                diagnostic["tags"] = json!([1]);
+            } else {
+                let text = source.lines().nth(line as usize).unwrap_or_default();
+                let (start, end) = span(text, finding);
+                diagnostic["range"] = json!({
+                    "start": { "line": line, "character": start },
+                    "end": { "line": line, "character": end }
+                });
+            }
+            files.entry(file).or_default().push(diagnostic);
         }
         let located = fresh
             .iter()
@@ -246,6 +258,35 @@ impl Server<'_> {
             self.notify("textDocument/publishDiagnostics", params);
         }
     }
+}
+
+/// The columns (in UTF-16 code units, as LSP counts them) a finding's diagnostic covers on its
+/// line: the name it is about (the export, the import, the package) where the line has it as a
+/// whole word, or else the line without its indentation.
+fn span(text: &str, finding: &Finding) -> (usize, usize) {
+    let name = match finding {
+        Finding::UnusedExport { symbol, .. }
+        | Finding::UnusedType { symbol, .. }
+        | Finding::UnusedEnumMember { symbol, .. }
+        | Finding::UnusedClassMember { symbol, .. } => symbol.rsplit('.').next(),
+        Finding::UnusedImport { name, .. } => Some(name.as_str()),
+        Finding::UnusedDependency { package, .. }
+        | Finding::MisplacedDependency { package, .. }
+        | Finding::MissingDependency { package, .. }
+        | Finding::OptionalPeerImport { package, .. } => Some(package.as_str()),
+        Finding::UnresolvedRequire { specifier, .. } => Some(specifier.as_str()),
+        _ => None,
+    };
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let found = name.filter(|name| !name.is_empty()).and_then(|name| {
+        text.match_indices(name)
+            .map(|(at, _)| (at, at + name.len()))
+            .find(|&(at, end)| !text[..at].ends_with(word) && !text[end..].starts_with(word))
+    });
+    let indent = text.len() - text.trim_start().len();
+    let (at, end) = found.unwrap_or((indent, indent + text.trim().len()));
+    let units = |bytes: usize| text[..bytes].encode_utf16().count();
+    (units(at), units(end))
 }
 
 /// An edit of one range of the file at `path`.
@@ -410,6 +451,38 @@ mod tests {
     }
 
     #[test]
+    fn a_diagnostic_covers_the_whole_word_the_finding_names() {
+        let file = String::from("a.js");
+        let import = Finding::UnusedImport {
+            file: file.clone(),
+            name: "format".into(),
+            specifier: "./money".into(),
+        };
+        // `formats` does not count: only `format` as a whole word does.
+        let text = "const { formats, format } = require(\"./money\");";
+        assert_eq!(span(text, &import), (17, 23));
+        let member = Finding::UnusedEnumMember {
+            file: file.clone(),
+            symbol: "Color.Red".into(),
+            test_only: false,
+        };
+        assert_eq!(span("  Red = 1,", &member), (2, 5));
+        let require = Finding::UnresolvedRequire {
+            file,
+            specifier: "./plugins/x".into(),
+        };
+        assert_eq!(span("load(require(\"./plugins/x\"));", &require), (14, 25));
+        // A name the line does not have falls back to the line.
+        assert_eq!(span("  module.exports = {};  ", &import), (2, 22));
+        assert_eq!(span("   ", &import), (3, 3));
+        // So does a finding without a name.
+        let cycle = Finding::CircularImport {
+            cycle: vec!["a.js".into(), "b.js".into()],
+        };
+        assert_eq!(span("\trequire(\"./b\");", &cycle), (1, 16));
+    }
+
+    #[test]
     fn findings_are_diagnostics_published_again_on_save_and_cleared_once_fixed() {
         let dir = project(&[
             (
@@ -422,16 +495,19 @@ mod tests {
             ),
             ("index.js", "console.log(require(\"./a\").used);\n"),
             ("a.js", "exports.used = 1;\n\nexports.unused = 2;\n"),
+            ("b.js", "  const b = \"é\";\n"),
         ]);
         let root = crate::resolve::canonical(dir.path());
         let (client, handle) = start(Path::new("/"), json!({ "rootUri": uri(&root) }));
+        // The range covers the name of the finding. An unused file is the whole file, marked
+        // unnecessary, so the editor fades it instead of underlining its first line.
         assert_eq!(
-            published(&client, &root, 2),
+            published(&client, &root, 3),
             [
                 (
                     "a.js".into(),
                     json!([{
-                        "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } },
+                        "range": { "start": { "line": 2, "character": 8 }, "end": { "line": 2, "character": 14 } },
                         "severity": 1,
                         "code": "unused-export",
                         "source": "prunr",
@@ -439,9 +515,20 @@ mod tests {
                     }])
                 ),
                 (
+                    "b.js".into(),
+                    json!([{
+                        "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 1, "character": 0 } },
+                        "severity": 1,
+                        "tags": [1],
+                        "code": "unused-file",
+                        "source": "prunr",
+                        "message": "b.js"
+                    }])
+                ),
+                (
                     "package.json".into(),
                     json!([{
-                        "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } },
+                        "range": { "start": { "line": 2, "character": 5 }, "end": { "line": 2, "character": 13 } },
                         "severity": 2,
                         "code": "unused-dependency",
                         "source": "prunr",
@@ -452,6 +539,7 @@ mod tests {
         );
         std::fs::write(root.join("a.js"), "exports.used = 1;\n").unwrap();
         std::fs::write(root.join("package.json"), "{}\n").unwrap();
+        std::fs::remove_file(root.join("b.js")).unwrap();
         notify(&client, "textDocument/didChange", json!({}));
         notify(
             &client,
@@ -459,9 +547,10 @@ mod tests {
             json!({ "textDocument": { "uri": uri(&root.join("a.js")) } }),
         );
         assert_eq!(
-            published(&client, &root, 2),
+            published(&client, &root, 3),
             [
                 ("a.js".into(), json!([])),
+                ("b.js".into(), json!([])),
                 ("package.json".into(), json!([]))
             ]
         );

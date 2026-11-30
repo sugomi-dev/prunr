@@ -1,1 +1,3 @@
-export default {};
+import { defineConfig } from "@flue/runtime";
+
+export default defineConfig({});

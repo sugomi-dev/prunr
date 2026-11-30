@@ -12,39 +12,55 @@ use serde_json::Value;
 
 mod angular;
 mod astro;
+mod aws_cdk;
+mod capacitor;
 mod chartjs_node_canvas;
 mod compile;
+mod convex;
 mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod eve;
 mod expo;
+mod firebase;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
 mod knex;
+mod mcp;
 mod mdx;
+mod mikro_orm;
 mod mocha;
 mod nest;
+mod netlify;
 mod next;
 mod nodemon;
 mod nuxt;
 mod nx;
+mod oclif;
+mod openclaw;
+mod payload;
+mod pino;
 mod playwright;
 mod pm2;
 mod postcss;
+mod raycast;
 mod react;
 mod react_router;
 mod runners;
 mod sentry;
 mod sequelize;
 mod serverless;
+mod sst;
 mod static_config;
 mod svelte;
 mod sveltekit;
 mod tools;
+mod trigger_dev;
 mod typeorm;
 mod typescript;
+mod varlock;
 mod vite;
 mod vitepress;
 mod vitest;
@@ -119,6 +135,38 @@ impl Context<'_> {
                     .iter()
                     .flat_map(|word| crate::scripts::arguments(script, word))
                     .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The commands the scripts run through `binary` and one of its `subcommands`
+    /// (`sst shell -- node x.js`, `firebase emulators:exec "npm test"`): the words after the
+    /// subcommand, its flags and `--`. A flag takes the next word as its value unless it is one
+    /// of `booleans` or has an `=`.
+    fn wrapped(&self, binary: &str, subcommands: &[&str], booleans: &[&str]) -> Vec<Vec<String>> {
+        self.arguments(binary)
+            .into_iter()
+            .filter_map(|arguments| {
+                let (subcommand, mut rest) = arguments.split_first()?;
+                if !subcommands.contains(&subcommand.as_str()) {
+                    return None;
+                }
+                while let Some((word, after)) = rest.split_first() {
+                    if word == "--" {
+                        rest = after;
+                        break;
+                    }
+                    let Some(flag) = word.strip_prefix('-') else {
+                        break;
+                    };
+                    let boolean =
+                        word.contains('=') || booleans.contains(&flag.trim_start_matches('-'));
+                    rest = match boolean {
+                        true => after,
+                        false => after.get(1..).unwrap_or_default(),
+                    };
+                }
+                (!rest.is_empty()).then(|| rest.to_vec())
             })
             .collect()
     }
@@ -301,6 +349,30 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    &aws_cdk::AwsCdk,
+    &sst::Sst,
+    &firebase::Firebase,
+    &netlify::Netlify,
+    &tools::VERCEL,
+    &convex::Convex,
+    &tools::HARDHAT,
+    &mikro_orm::MikroOrm,
+    &oclif::Oclif,
+    &serverless::Osls,
+    &payload::Payload,
+    &tools::SANITY,
+    &tools::MASTRA,
+    &mcp::Mcp,
+    &eve::Eve,
+    &tools::FLUE,
+    &openclaw::OpenClaw,
+    &pino::Pino,
+    &tools::TEMPORAL,
+    &trigger_dev::TriggerDev,
+    &raycast::Raycast,
+    &tools::TAURI,
+    &capacitor::Capacitor,
+    &varlock::Varlock,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -635,7 +707,31 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                "aws-cdk",
+                "sst",
+                "firebase-tools",
+                "netlify-cli",
+                "@vercel/config",
+                "convex",
+                "hardhat",
+                "@mikro-orm/core",
+                "oclif",
+                "osls",
+                "payload",
+                "sanity",
+                "mastra",
+                "mcp",
+                "eve",
+                "@flue/runtime",
+                "openclaw",
+                "pino",
+                "@temporalio/worker",
+                "@trigger.dev/sdk",
+                "@raycast/api",
+                "@tauri-apps/cli",
+                "@capacitor/core",
+                "varlock",
             ]
         );
     }

@@ -929,8 +929,13 @@ impl<'a> Analyzer<'_, 'a> {
 
     /// `setup(exports)`, `extend(api)` where `api` is the exported value: the function can read
     /// any export.
-    /// A call of a binding imported from a package: the strings its arguments hold.
+    /// A call of a binding imported from a package, or of one of its methods
+    /// (`pino.transport({ ... })`): the strings its arguments hold.
     fn package_call(&mut self, callee: &Expression, arguments: &[Argument]) {
+        let callee = match callee {
+            Expression::StaticMemberExpression(member) => &member.object,
+            callee => callee,
+        };
         let Expression::Identifier(ident) = callee else {
             return;
         };
@@ -2355,7 +2360,8 @@ mod tests {
              new C({ plugins: { modern: ['a', 'b'] }, name: 'c' }, 'd');
              D({ x: [{ y: 'e' }] }); E({ k: 'f' }); local({ k: 'g' }); C.m({ k: 'h' });
              function local() {} const F = make(); F({ k: 'i' }); const G = require(name);
-             G({ k: 'j' }); const H = 1; H({ k: 'l' }); C({ ...o, [k]: 'm', n: x });",
+             G({ k: 'j' }); const H = 1; H({ k: 'l' }); C({ ...o, [k]: 'm', n: x });
+             F.m({ k: 'n' }); a.b.c({ k: 'o' });",
         );
         let call = |specifier: &str, key: &str, value: &str| {
             (specifier.to_string(), key.to_string(), value.to_string())
@@ -2369,6 +2375,7 @@ mod tests {
                 call("lib", "", "d"),
                 call("other", "y", "e"),
                 call("cjs", "k", "f"),
+                call("lib", "k", "h"),
             ]
         );
     }

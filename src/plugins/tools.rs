@@ -24,6 +24,9 @@ pub struct Tool {
     pub keys: &'static [Key],
     /// Globs of its test files (`**/*.stories.*`, `cypress/**`).
     pub tests: &'static [&'static str],
+    /// Globs of the production entries it loads by convention, configured or not (Temporal's
+    /// `src/workflows`).
+    pub production: &'static [&'static str],
     /// Keys whose values are production entries, relative to the package (tsup's `entry`).
     pub entry_keys: &'static [&'static str],
     /// Keys whose values are commands it runs (Prisma's `seed`); `*` for every value.
@@ -42,6 +45,7 @@ const BASE: Tool = Tool {
     manifest_key: "",
     keys: &[],
     tests: &[],
+    production: &[],
     entry_keys: &[],
     command_keys: &[],
     command_files: &[],
@@ -456,6 +460,118 @@ pub const RELEASE_IT: Tool = Tool {
     ..BASE
 };
 
+// platforms, backends and services
+
+pub const VERCEL: Tool = Tool {
+    name: "@vercel/config",
+    configs: &[
+        "vercel.ts",
+        "vercel.mts",
+        "vercel.js",
+        "vercel.mjs",
+        "vercel.cjs",
+    ],
+    ..BASE
+};
+
+pub const HARDHAT: Tool = Tool {
+    name: "hardhat",
+    configs: &[
+        "hardhat.config.js",
+        "hardhat.config.cjs",
+        "hardhat.config.mjs",
+        "hardhat.config.ts",
+        "hardhat.config.cts",
+        "hardhat.config.mts",
+    ],
+    ..BASE
+};
+
+pub const SANITY: Tool = Tool {
+    name: "sanity",
+    configs: &[
+        "sanity.cli.ts",
+        "sanity.cli.js",
+        "sanity.blueprint.ts",
+        "sanity.blueprint.js",
+        "sanity.blueprint.json",
+    ],
+    // The studio is built from its configuration.
+    production: &["sanity.config.{js,jsx,ts,tsx}"],
+    ..BASE
+};
+
+pub const TAURI: Tool = Tool {
+    name: "@tauri-apps/cli",
+    configs: &[
+        "src-tauri/tauri.conf.json",
+        "src-tauri/tauri.conf.json5",
+        "src-tauri/tauri.macos.conf.json",
+        "src-tauri/tauri.linux.conf.json",
+        "src-tauri/tauri.windows.conf.json",
+        "src-tauri/tauri.android.conf.json",
+        "src-tauri/tauri.ios.conf.json",
+        "tauri.conf.json",
+        "tauri.conf.json5",
+    ],
+    command_keys: &[
+        "beforeDevCommand",
+        "beforeBuildCommand",
+        "beforeBundleCommand",
+        "before-dev-command",
+        "before-build-command",
+        "before-bundle-command",
+    ],
+    ..BASE
+};
+
+pub const TEMPORAL: Tool = Tool {
+    name: "@temporalio/worker",
+    production: &[
+        "src/workflows.{js,cjs,mjs,ts,cts,mts}",
+        "src/workflows/index.{js,cjs,mjs,ts,cts,mts}",
+    ],
+    ..BASE
+};
+
+pub const MASTRA: Tool = Tool {
+    name: "mastra",
+    production: &[
+        "src/mastra/index.{js,ts}",
+        "src/mastra/{storage,observability,logger,server,studio}.{js,ts,mjs,mts}",
+        "src/mastra/workflows/*.{js,ts}",
+        "src/mastra/tools/**/*.{js,ts}",
+        "src/mastra/agents/*/{config,instructions,memory,workspace}.{js,ts}",
+        "src/mastra/agents/*/subagents/*/{config,instructions,memory,workspace}.{js,ts}",
+        "src/mastra/agents/*/{tools,scorers,skills,processors/input,processors/output}/*.{js,ts}",
+        "src/mastra/agents/*/subagents/*/{tools,scorers,skills,processors/input,processors/output}/*.{js,ts}",
+        "src/mastra/agents/*/tools/**/*.{js,ts}",
+        "src/mastra/agents/*/schedules/**/*.{js,ts}",
+        "src/mastra/agents/*/subagents/*/schedules/**/*.{js,ts}",
+    ],
+    ..BASE
+};
+
+pub const FLUE: Tool = Tool {
+    name: "@flue/runtime",
+    configs: &[
+        "flue.config.ts",
+        "flue.config.mts",
+        "flue.config.mjs",
+        "flue.config.js",
+        "flue.config.cjs",
+        "flue.config.cts",
+    ],
+    production: &[
+        "{app,db,cloudflare}.{ts,mts,js,mjs}",
+        "src/{app,db,cloudflare}.{ts,mts,js,mjs}",
+        "{agent,agents/*,agents/*/agent}.{ts,mts,js,mjs}",
+        "src/{agent,agents/*,agents/*/agent}.{ts,mts,js,mjs}",
+    ],
+    entry_keys: &["app", "db", "cloudflare", "agents"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -477,6 +593,9 @@ impl Plugin for Tool {
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        contribution
+            .production
+            .extend(self.production.iter().map(|glob| glob.to_string()));
         if !self.configured(context) {
             return;
         }
@@ -760,6 +879,24 @@ mod tests {
         let found = setup(dir.path(), &declared(&["wrangler"]), &json!({}));
         assert_eq!(found.production, strings(&["src/worker.ts"]));
         assert!(found.packages.contains("wrangler"));
+    }
+
+    #[test]
+    fn conventional_entries_count_without_a_config_and_tauri_runs_its_commands() {
+        let dir = project(&[(
+            "src-tauri/tauri.conf.json",
+            r#"{ "build": { "beforeDevCommand": "npm run dev", "before-build-command": { "script": "npm run build" } } }"#,
+        )]);
+        let found = setup(dir.path(), &declared(&["@temporalio/worker"]), &json!({}));
+        assert_eq!(
+            found.production,
+            strings(&[
+                "src/workflows.{js,cjs,mjs,ts,cts,mts}",
+                "src/workflows/index.{js,cjs,mjs,ts,cts,mts}",
+            ])
+        );
+        assert_eq!(found.scripts, strings(&["npm run dev", "npm run build"]));
+        assert_eq!(found.packages, declared(&["@tauri-apps/cli"]));
     }
 
     #[test]

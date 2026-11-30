@@ -1023,10 +1023,29 @@ impl Project {
                 let loaded = &contributions[workspace_index(&dir_names, id)].loaded_by_name;
                 for (specifier, key, value) in &facts.call_strings {
                     let library = crate::resolve::package_name(specifier);
-                    if loaded.iter().any(|(l, k)| l == library && k == key) {
-                        file.packages
-                            .insert(crate::resolve::package_name(value).to_string());
+                    if !loaded.iter().any(|(l, k)| l == library && k == key) {
+                        continue;
                     }
+                    // A file it loads (pino's `target: "./transport.js"`).
+                    if value.starts_with("./") || value.starts_with("../") {
+                        if let Some(target) = target_of(&mut file, path, value) {
+                            let line = facts.path_strings.iter().find(|(text, _)| text == value);
+                            file.edge_lines
+                                .entry(target.clone())
+                                .or_insert(line.map_or(0, |(_, line)| *line));
+                            file.edges.push(Edge {
+                                target,
+                                uses: vec![Use {
+                                    path: vec![],
+                                    whole: true,
+                                }],
+                                type_only: false,
+                            });
+                        }
+                        continue;
+                    }
+                    file.packages
+                        .insert(crate::resolve::package_name(value).to_string());
                 }
                 file.unresolved
                     .extend(facts.dynamic_requires.iter().cloned());
@@ -1739,6 +1758,25 @@ mod tests {
             project.files["index.js"].packages,
             BTreeSet::from(["chartjs-node-canvas".into(), "chartjs-plugin-a".into()])
         );
+    }
+
+    #[test]
+    fn a_file_a_library_loads_by_name_is_an_edge() {
+        let dir = project(&[
+            ("package.json", r#"{ "dependencies": { "pino": "9" } }"#),
+            (
+                "index.js",
+                "const pino = require('pino');\n\
+                 pino.transport({ targets: [{ target: './transport.js' }, { target: '../gone.js' }] });",
+            ),
+            ("transport.js", ""),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let file = &project.files["index.js"];
+        let edges: Vec<&str> = file.edges.iter().map(|edge| edge.target.as_str()).collect();
+        assert_eq!(edges, ["transport.js"]);
+        assert_eq!(file.edge_lines["transport.js"], 2);
+        assert_eq!(file.packages, BTreeSet::from(["pino".into()]));
     }
 
     #[test]

@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use serde_json::Value;
+
 use super::{Context, Contribution, Plugin};
 
 pub struct Vite;
@@ -75,6 +77,24 @@ impl Plugin for Vite {
             }
         }
     }
+}
+
+/// The options each call of a Vite plugin gets in `vite.config.*`, read without running it: the
+/// plugins are the functions it imports that `wanted` accepts by specifier and imported name.
+/// Empty without a configuration.
+pub(super) fn plugin_options(root: &Path, wanted: impl Fn(&str, &str) -> bool) -> Vec<Value> {
+    config(root)
+        .map(|(name, source)| super::static_config::calls(&source, Path::new(&name), &wanted))
+        .unwrap_or_default()
+}
+
+/// The name and source of the Vite configuration, if there is one.
+pub(super) fn config(root: &Path) -> Option<(String, String)> {
+    super::CONFIG_EXTENSIONS.iter().find_map(|extension| {
+        let name = format!("vite.config.{extension}");
+        let source = std::fs::read_to_string(root.join(&name)).ok()?;
+        Some((name, source))
+    })
 }
 
 /// The `src` of each `<script type="module">` of a page, except the ones on another host.

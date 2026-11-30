@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use oxc_allocator::Allocator;
+use oxc_ast::AstKind;
 use oxc_ast::ast::{
     ArrayExpressionElement, AssignmentTarget, BinaryOperator, BindingPattern, Declaration,
-    Expression, ObjectPropertyKind, Statement, VariableDeclaration,
+    Expression, ImportDeclarationSpecifier, ObjectPropertyKind, Program, Statement,
+    VariableDeclaration,
 };
 use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use serde_json::Value;
 
@@ -19,15 +22,16 @@ struct Scope<'s, 'a> {
     folder: String,
 }
 
-/// Parses a file and hands its statements and scope to `read`. `None` when it does not parse.
-fn parse<T>(source: &str, path: &Path, read: impl FnOnce(&[Statement], &Scope) -> T) -> Option<T> {
+/// Parses a file and hands its program and scope to `read`. `None` when it does not parse.
+fn parse<T>(source: &str, path: &Path, read: impl FnOnce(&Program, &Scope) -> T) -> Option<T> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path).unwrap_or(SourceType::cjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
     if !parsed.diagnostics.is_empty() {
         return None;
     }
-    let body = &parsed.program.body;
+    let program = allocator.alloc(parsed.program);
+    let body = &program.body;
     let mut constants = BTreeMap::new();
     for declaration in body.iter().filter_map(variables) {
         for declarator in &declaration.declarations {
@@ -39,7 +43,7 @@ fn parse<T>(source: &str, path: &Path, read: impl FnOnce(&[Statement], &Scope) -
         }
     }
     let folder = super::normalize(path.parent().unwrap_or(Path::new("")));
-    Some(read(body, &Scope { constants, folder }))
+    Some(read(program, &Scope { constants, folder }))
 }
 
 /// The variables a statement declares, exported or not.
@@ -70,9 +74,9 @@ fn module_exports<'s, 'a>(statement: &'s Statement<'a>) -> Option<&'s Expression
 /// The object a configuration file exports, as JSON: literals are kept, anything only known at
 /// runtime is `null`. `None` when the file does not export an object.
 pub fn static_config(source: &str, path: &Path) -> Option<Value> {
-    parse(source, path, |body, scope| {
+    parse(source, path, |program, scope| {
         let mut exported = None;
-        for statement in body {
+        for statement in &program.body {
             match statement {
                 Statement::ExportDefaultDeclaration(export) => {
                     exported = export.declaration.as_expression();
@@ -91,9 +95,9 @@ pub fn static_config(source: &str, path: &Path) -> Option<Value> {
 /// The objects `new <class>(...)` gets as its first argument, in the declarations and exports of
 /// a file (`export const source = new DataSource({ ... })`).
 pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
-    parse(source, path, |body, scope| {
+    parse(source, path, |program, scope| {
         let mut found = Vec::new();
-        for statement in body {
+        for statement in &program.body {
             let expressions: Vec<&Expression> = match statement {
                 Statement::ExportDefaultDeclaration(export) => {
                     export.declaration.as_expression().into_iter().collect()
@@ -118,6 +122,55 @@ pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
             }
         }
         found
+    })
+    .unwrap_or_default()
+}
+
+/// The first argument of each call, anywhere in a file, of a function it imports that `wanted`
+/// accepts by its specifier and imported name (`default` for a default import), as JSON: the
+/// options of `Pages({ dirs: "src/views" })` in a `vite.config.ts` that imports `Pages` from
+/// `vite-plugin-pages`. A call without arguments gives `null`.
+pub fn calls(source: &str, path: &Path, wanted: impl Fn(&str, &str) -> bool) -> Vec<Value> {
+    parse(source, path, |program, scope| {
+        let mut imported = Vec::new();
+        for statement in &program.body {
+            let Statement::ImportDeclaration(import) = statement else {
+                continue;
+            };
+            for specifier in import.specifiers.iter().flatten() {
+                let (local, name) = match specifier {
+                    ImportDeclarationSpecifier::ImportSpecifier(specifier) => {
+                        (&specifier.local.name, specifier.imported.name())
+                    }
+                    ImportDeclarationSpecifier::ImportDefaultSpecifier(specifier) => {
+                        (&specifier.local.name, "default".into())
+                    }
+                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
+                };
+                if wanted(&import.source.value.display().to_string(), &name) {
+                    imported.push(local.as_str());
+                }
+            }
+        }
+        let semantic = SemanticBuilder::new()
+            .with_build_nodes(true)
+            .build(program)
+            .semantic;
+        semantic
+            .nodes()
+            .iter()
+            .filter_map(|node| match node.kind() {
+                AstKind::CallExpression(call) => Some(call),
+                _ => None,
+            })
+            .filter(|call| {
+                matches!(&call.callee, Expression::Identifier(id) if imported.contains(&id.name.as_str()))
+            })
+            .map(|call| match call.arguments.first().and_then(|a| a.as_expression()) {
+                Some(options) => value(options, scope),
+                None => Value::Null,
+            })
+            .collect()
     })
     .unwrap_or_default()
 }
@@ -340,6 +393,23 @@ mod tests {
             ),
             Some(json!({ "m": "./db" }))
         );
+    }
+
+    #[test]
+    fn the_options_of_the_calls_of_an_imported_function_are_read() {
+        let source = r#"
+            import "side-effect";
+            import * as all from "pages";
+            import Pages, { named as alias, other } from "pages";
+            const dir = "src/views";
+            export default { plugins: [Pages({ dirs: dir }), alias("x"), other(1), all.x(2), Pages()] };
+        "#;
+        let wanted = |source: &str, name: &str| source == "pages" && name != "other";
+        assert_eq!(
+            calls(source, Path::new("vite.config.ts"), wanted),
+            vec![json!({ "dirs": "src/views" }), json!("x"), Value::Null]
+        );
+        assert!(calls("import (", Path::new("x.ts"), wanted).is_empty());
     }
 
     #[test]

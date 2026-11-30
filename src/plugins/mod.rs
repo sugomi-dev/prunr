@@ -46,6 +46,7 @@ mod tools;
 mod typeorm;
 mod typescript;
 mod vite;
+mod vite_plugins;
 mod vitepress;
 mod vitest;
 mod vue;
@@ -301,6 +302,13 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    // Vite and Vue ecosystem and web frameworks
+    &vite_plugins::Pages,
+    &vite_plugins::Layouts,
+    &vite_plugins::Pwa,
+    &vite_plugins::Laravel,
+    &vite_plugins::Icons,
+    &tools::VITE_PWA_ASSETS_GENERATOR,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -635,7 +643,14 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                // Vite and Vue ecosystem and web frameworks
+                "vite-plugin-pages",
+                "vite-plugin-vue-layouts-next",
+                "vite-plugin-pwa",
+                "laravel-vite-plugin",
+                "unplugin-icons",
+                "@vite-pwa/assets-generator",
             ]
         );
     }

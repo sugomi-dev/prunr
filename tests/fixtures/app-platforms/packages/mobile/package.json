@@ -1,0 +1,12 @@
+{
+  "name": "mobile",
+  "private": true,
+  "main": "expo-router/entry",
+  "dependencies": {
+    "expo": "^52.0.0",
+    "expo-build-properties": "^0.13.0",
+    "expo-router": "^4.0.0",
+    "react": "^18.0.0",
+    "react-native": "^0.76.0"
+  }
+}

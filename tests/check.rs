@@ -2369,6 +2369,16 @@ fn docusaurus_pages_theme_config_plugins_and_its_modules_are_part_of_the_graph()
 }
 
 #[test]
+fn electron_expo_and_sentry_entries_hooks_and_config_plugins_are_read() {
+    let run = check("app-platforms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/mobile/lib/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() {
     let run = check("gatsby-and-eleventy");
     assert_eq!(run.code, 1);

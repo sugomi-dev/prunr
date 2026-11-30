@@ -1,0 +1,6 @@
+{
+  "expo": {
+    "name": "mobile",
+    "plugins": ["expo-router", ["expo-build-properties", { "ios": {} }], "./plugins/withThing"]
+  }
+}

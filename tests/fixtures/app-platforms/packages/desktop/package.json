@@ -1,0 +1,10 @@
+{
+  "name": "desktop",
+  "private": true,
+  "main": "dist/main.js",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": { "appId": "com.example.desktop", "afterSign": "scripts/notarize.js" }
+}

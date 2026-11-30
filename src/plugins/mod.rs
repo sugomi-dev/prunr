@@ -16,7 +16,9 @@ mod chartjs_node_canvas;
 mod compile;
 mod docusaurus;
 mod drizzle;
+mod electron;
 mod eleventy;
+mod expo;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
@@ -34,6 +36,7 @@ mod postcss;
 mod react;
 mod react_router;
 mod runners;
+mod sentry;
 mod sequelize;
 mod serverless;
 mod static_config;
@@ -582,6 +585,10 @@ mod tests {
                 "@docusaurus/core",
                 "gatsby",
                 "@11ty/eleventy",
+                "@sentry/nextjs",
+                "electron",
+                "electron-builder",
+                "expo",
                 "postcss",
                 "vite",
                 "react",

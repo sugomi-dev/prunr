@@ -1,10 +1,19 @@
 {
   "name": "prunr",
   "displayName": "prunr",
-  "description": "Dead code findings from prunr as diagnostics: unused files, exports and dependencies",
+  "description": "Unused files, exports, types and dependencies in your Node.js project, as diagnostics with quick fixes. CommonJS, ES modules and TypeScript.",
   "version": "0.1.0",
   "publisher": "sugomi-dev",
   "license": "MIT",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#10231A",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/sugomi-dev/prunr#readme",
+  "bugs": {
+    "url": "https://github.com/sugomi-dev/prunr/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/sugomi-dev/prunr",
@@ -15,6 +24,17 @@
   },
   "categories": [
     "Linters"
+  ],
+  "keywords": [
+    "dead code",
+    "unused exports",
+    "unused files",
+    "unused dependencies",
+    "commonjs",
+    "node",
+    "typescript",
+    "knip",
+    "lsp"
   ],
   "activationEvents": [
     "workspaceContains:prunr.json",

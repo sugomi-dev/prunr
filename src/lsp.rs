@@ -210,6 +210,9 @@ mod tests {
             sync,
             &json!({ "openClose": true, "save": true, "change": 0 })
         );
+        let capabilities = &response["result"]["capabilities"];
+        assert_eq!(capabilities["codeActionProvider"], true);
+        assert_eq!(capabilities["hoverProvider"], true);
         notify(&client, "initialized", json!({}));
         (client, handle)
     }
@@ -310,6 +313,116 @@ mod tests {
             ]
         );
         notify(&client, "textDocument/didOpen", json!({}));
+        stop(client, handle);
+    }
+
+    /// The answer to a request the client sends.
+    fn ask(client: &Connection, id: i32, method: &str, params: Value) -> Value {
+        let request = Request::new(RequestId::from(id), method.into(), params);
+        client.sender.send(request.into()).unwrap();
+        let response = next(client);
+        assert_eq!(response["id"], id);
+        response["result"].clone()
+    }
+
+    #[test]
+    fn a_finding_has_quick_fixes_and_says_why_on_hover() {
+        let dir = project(&[
+            ("package.json", "{}"),
+            (
+                "prunr.json",
+                r#"{ "entries": { "production": ["index.js"], "test": ["test.js"] } }"#,
+            ),
+            ("index.js", "console.log(require(\"./a\").used);\n"),
+            ("a.js", "exports.used = 1;\n  exports.unused = 2;\nexports.tested = 3;\n"),
+            ("test.js", "require(\"./a\").tested;\n"),
+            ("dead.js", "module.exports = 1;\n"),
+        ]);
+        let root = crate::resolve::canonical(dir.path());
+        let (client, handle) = start(&root, json!({}));
+        published(&client, &root, 2);
+        let document = |file: &str| json!({ "uri": uri(&root.join(file)) });
+        let range = |line: u32| {
+            let at = json!({ "line": line, "character": 0 });
+            json!({ "start": at, "end": at })
+        };
+        let actions = |id, file: &str, line| {
+            let params = json!({
+                "textDocument": document(file),
+                "range": range(line),
+                "context": { "diagnostics": [] }
+            });
+            ask(&client, id, "textDocument/codeAction", params)
+        };
+        let a = uri(&root.join("a.js"));
+        assert_eq!(
+            actions(2, "a.js", 1),
+            json!([
+                {
+                    "title": "Fix with prunr: a.js: unused",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": a, "version": null },
+                        "edits": [{
+                            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 3, "character": 0 } },
+                            "newText": "exports.used = 1;\nexports.tested = 3;\n"
+                        }]
+                    }] }
+                },
+                {
+                    "title": "Ignore with prunr-ignore-next-line",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": a, "version": null },
+                        "edits": [{
+                            "range": range(1),
+                            "newText": "  // prunr-ignore-next-line\n"
+                        }]
+                    }] }
+                }
+            ])
+        );
+        assert_eq!(
+            actions(3, "a.js", 2),
+            json!([{
+                "title": "Ignore with prunr-ignore-next-line",
+                "kind": "quickfix",
+                "edit": { "documentChanges": [{
+                    "textDocument": { "uri": a, "version": null },
+                    "edits": [{ "range": range(2), "newText": "// prunr-ignore-next-line\n" }]
+                }] }
+            }]),
+            "what only tests use has no fix: removing it breaks them"
+        );
+        let dead = uri(&root.join("dead.js"));
+        assert_eq!(
+            actions(4, "dead.js", 0),
+            json!([
+                {
+                    "title": "Fix with prunr: dead.js",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{ "kind": "delete", "uri": dead }] }
+                },
+                {
+                    "title": "Ignore with prunr-ignore-file",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": dead, "version": null },
+                        "edits": [{ "range": range(0), "newText": "// prunr-ignore-file\n" }]
+                    }] }
+                }
+            ])
+        );
+        assert_eq!(actions(5, "index.js", 0), json!([]));
+        let hover = |id, file: &str, line| {
+            let params = json!({ "textDocument": document(file), "position": range(line)["start"] });
+            ask(&client, id, "textDocument/hover", params)
+        };
+        assert_eq!(
+            hover(6, "a.js", 2),
+            json!({ "contents": { "kind": "markdown", "value": "```\na.js: tested is used by:\n  test.js:1 (test)\n```" } })
+        );
+        assert_eq!(hover(7, "a.js", 0), json!(null));
         stop(client, handle);
     }
 

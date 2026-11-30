@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/sugomi-dev/prunr/compare/v0.7.1...v0.7.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* an editor underlines the name of a finding, not the first word of its line ([#107](https://github.com/sugomi-dev/prunr/issues/107)) ([f26c547](https://github.com/sugomi-dev/prunr/commit/f26c5475010b3c6d7b4b7d7875901d434e60e5af))
+
 ## [0.7.1](https://github.com/sugomi-dev/prunr/compare/v0.7.0...v0.7.1) (2026-11-30)
 
 

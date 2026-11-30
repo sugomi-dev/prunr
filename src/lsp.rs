@@ -167,7 +167,14 @@ fn path(uri: &str) -> Option<PathBuf> {
             }
         }
     }
-    Some(PathBuf::from(String::from_utf8_lossy(&bytes).to_string()))
+    let text = String::from_utf8_lossy(&bytes);
+    // `file:///C:/x` is `C:/x`: the slash before a drive letter is the URI's, not the path's.
+    let drive =
+        text.as_bytes().get(1).is_some_and(u8::is_ascii_alphabetic) && text.get(2..3) == Some(":");
+    Some(PathBuf::from(match drive {
+        true => &text[1..],
+        false => &text[..],
+    }))
 }
 
 #[cfg(test)]

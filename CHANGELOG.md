@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/sugomi-dev/prunr/compare/v0.6.1...v0.7.0) (2026-11-30)
+
+
+### Features
+
+* corpus triage, fix --test-only, check --workspace, editor quick fixes and more plugins ([#103](https://github.com/sugomi-dev/prunr/issues/103)) ([a13b9fc](https://github.com/sugomi-dev/prunr/commit/a13b9fc494533d309b3d3aa77ab5224431e16487))
+* knip parity: plugins, unused types, catalogs, rules, ignore and a language server ([#101](https://github.com/sugomi-dev/prunr/issues/101)) ([10b2bc2](https://github.com/sugomi-dev/prunr/commit/10b2bc21036729e4ce245199e5ce5b434542bf8f))
+
 ## [0.6.1](https://github.com/sugomi-dev/prunr/compare/v0.6.0...v0.6.1) (2026-11-27)
 
 

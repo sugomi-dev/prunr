@@ -687,6 +687,26 @@ pub const LINGUI: Tool = Tool {
     ..BASE
 };
 
+// React, mobile, Astro and documentation sites
+
+pub const EXPRESSIVE_CODE: Tool = Tool {
+    name: "astro-expressive-code",
+    configs: &[
+        "ec.config.mjs",
+        "ec.config.js",
+        "ec.config.cjs",
+        "ec.config.ts",
+    ],
+    ..BASE
+};
+
+pub const LUNARIA: Tool = Tool {
+    name: "@lunariajs/core",
+    configs: &["lunaria.config.json"],
+    entry_keys: &["location", "renderer", "customCss", "inline"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -898,7 +918,7 @@ pub(super) fn yaml_values(source: &str, keys: &[&str]) -> Vec<String> {
 }
 
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).
-fn strings(value: &Value) -> Vec<&str> {
+pub(super) fn strings(value: &Value) -> Vec<&str> {
     match value {
         Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(strings).collect(),
@@ -1225,5 +1245,33 @@ mod tests {
     #[test]
     fn a_folder_entry_is_everything_in_it() {
         assert_eq!(super::entry("./src/runtime/"), ["src/runtime/**"]);
+    }
+
+    #[test]
+    fn expressive_code_and_the_files_lunaria_tracks_are_used() {
+        let dir = project(&[
+            ("ec.config.mjs", "export default {};"),
+            (
+                "lunaria.config.json",
+                r#"{ "files": [{ "location": "src/content/**/*.md" }], "renderer": "./lunaria/renderer",
+                     "dashboard": { "customCss": ["./a.css"], "favicon": { "inline": "./icon.svg" } } }"#,
+            ),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.production,
+            strings(&[
+                "src/content/**/*.md",
+                "lunaria/renderer",
+                "lunaria/renderer.*",
+                "a.css",
+                "icon.svg",
+            ])
+        );
+        assert_eq!(found.files, strings(&["./ec.config.mjs"]));
+        assert_eq!(
+            found.packages,
+            declared(&["@lunariajs/core", "astro-expressive-code"])
+        );
     }
 }

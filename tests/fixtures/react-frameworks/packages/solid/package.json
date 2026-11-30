@@ -1,0 +1,8 @@
+{
+  "name": "solid",
+  "private": true,
+  "devDependencies": {
+    "filesystem-routing": "^0.1.0",
+    "vite": "^6.0.0"
+  }
+}

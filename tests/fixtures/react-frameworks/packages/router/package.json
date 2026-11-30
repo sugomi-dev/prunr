@@ -1,0 +1,8 @@
+{
+  "name": "router",
+  "private": true,
+  "dependencies": {
+    "@tanstack/react-router": "^1.0.0",
+    "react": "^19.0.0"
+  }
+}

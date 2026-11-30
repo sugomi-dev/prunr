@@ -132,6 +132,11 @@ Os exports de uma entrada são a interface dela, então o que o Next.js lê (`de
 `getServerSideProps`, `metadata`, `generateStaticParams`, `GET`...) nunca é reportado. `react` e
 `react-dom` contam como usados, mesmo sem `import React`.
 
+Com `next-intl` declarado, `i18n/request.*` (também em `src/`) é entrada de produção. Com
+`@next/mdx`, `mdx-components.*` também é, e os `remarkPlugins`, `rehypePlugins` e `recmaPlugins`
+nomeados como texto nas opções que o `next.config.*` passa a ele (como o Turbopack exige), e o
+`providerImportSource` dele, contam como uso de produção.
+
 ## NestJS
 
 Com `@nestjs/core` declarado, a entrada é o `main` que o CLI do Nest inicia (`src/main.ts`, ou o
@@ -226,6 +231,17 @@ Com `astro` declarado, são entradas de produção as páginas (`src/pages/**`),
 conteúdo (`src/content/**` e `src/content.config.*`), o middleware, as actions e o
 `astro.config.*`, cujas integrações contam como usadas em produção. `astro:content` e os outros
 módulos `astro:` não viram achados.
+
+- **Astro DB** (`@astrojs/db`): `db/config.*` e `db/seed.*` são entradas.
+- **Markdoc** (`@astrojs/markdoc`): o `markdoc.config.*` é código de ferramenta, e os componentes
+  com que ele renderiza `nodes` e `tags` (`render: component("./src/components/Aside.astro")`) são
+  entradas de produção.
+- **Starlight** (`@astrojs/starlight`): os `components` que ele substitui no `astro.config.*` são
+  entradas de produção, e um pacote em `customCss` (`@fontsource/inter`) conta como usado.
+- **astro-og-canvas:** o `canvaskit-wasm`, que ele carrega pelo nome, conta como usado.
+- **Expressive Code:** o `ec.config.*` é código de ferramenta e o pacote conta como usado.
+- **Lunaria** (`@lunariajs/core`): com o `lunaria.config.json`, os arquivos que ele acompanha
+  (`location`), o `renderer` e os arquivos do dashboard são entradas de produção.
 
 ## React Router e Remix
 
@@ -341,7 +357,24 @@ com `--config`). Os `plugins` e os `preset`s contam como usados, também na form
 (`afterAllFileWrite: prettier --write`) são lidos como scripts. Uma config em JavaScript ou
 TypeScript é código de ferramenta.
 
-## Docusaurus, Gatsby e Eleventy
+## TanStack Router, filesystem-routing, React Email e Remotion
+
+- **TanStack Router** (`@tanstack/react-router`, os outros routers, `router-cli`,
+  `router-plugin` ou o Start): a árvore de rotas que ele gera (`src/routeTree.gen.ts`, ou o
+  `generatedRouteTree` do `tsr.config.json`), que importa todas as rotas, e `src/router.*`,
+  `src/start.*`, `src/client.*` e `src/server.*` são entradas de produção.
+- **filesystem-routing** (SolidJS): as rotas em `src/routes/` da raiz do Vite, ou no `dir` (com as
+  `extensions`) que o plugin recebe no `vite.config.*`, são entradas de produção.
+- **React Email** (`react-email`): os templates em `emails/`, ou no `--dir` que um script passa
+  ao `email`, são entradas; `email dev`, `build` e `start` fazem o servidor de preview
+  (`@react-email/ui`) contar como usado.
+- **Remotion:** o `remotion.config.*` é código de ferramenta, e o ponto de entrada que ele define
+  (`Config.setEntryPoint(...)`, senão `remotion/index.*` ou `src/remotion/index.*`) é entrada de
+  produção, como o que um script passa a `remotion render` ou `remotion lambda sites create`.
+  `remotion lambda` e `remotion cloudrun` fazem `@remotion/lambda` e `@remotion/cloudrun` contarem
+  como usados.
+
+## Docusaurus, Gatsby, Eleventy, Rspress e Fumadocs
 
 Esses sites são montados por código que nenhum arquivo importa, então a config e as páginas são
 entradas de produção e o que a config nomeia conta como uso de produção:
@@ -359,20 +392,44 @@ entradas de produção e o que a config nomeia conta como uso de produção:
   API como entradas.
 - **Eleventy** (`@11ty/eleventy`): `.eleventy.*`, `eleventy.config.*`, os templates em
   JavaScript (`*.11ty.*`) e os arquivos de dados globais (`_data/**`).
+- **Rspress** (`@rspress/core` ou `rspress`): o `rspress.config.*` é código de ferramenta; as
+  páginas da pasta de docs (o `root`, `docs/` por padrão, com as `route.extensions` e o
+  `route.include`; não os arquivos com prefixo `_`) e o tema (`theme/index.*`, ou o `themeDir`),
+  que `@theme` nomeia, são entradas, assim como `globalUIComponents`,
+  `markdown.globalComponents` e `search.searchHooks`. As páginas `.mdx` entram no grafo, e o
+  pacote, `react` e `react-dom` contam como usados.
+- **Fumadocs** (`fumadocs-mdx`, `fumadocs-core` ou `fumadocs-ui`): o `source.config.*` é código de
+  ferramenta e as páginas em `content/**/*.mdx` são entradas, no grafo como qualquer `.mdx`;
+  `fumadocs-mdx` conta como usado, já que a pasta `.source` que ele gera o importa.
 
-## Electron e Expo
+## Electron, Expo e React Native
 
 - **Electron:** o `main` do `package.json` (ou `index.js`) é o processo principal, entrada de
   produção mesmo num app privado; um numa pasta de build (`dist/main.js`) é procurado nas fontes.
-  Com `electron-vite` declarado, o `electron.vite.config.*` é código de ferramenta e
-  `src/main/index.*` e `src/preload/index.*` são entradas.
+  Com `electron-vite` declarado, o `electron.vite.config.*` é código de ferramenta e as entradas
+  dos processos `main`, `preload` e `renderer` (`build.rollupOptions.input` ou
+  `build.lib.entry`; por padrão `src/main/index.*`, `src/preload/index.*` e os scripts de módulo
+  de `src/renderer/index.html`) são entradas.
+- **Electron Forge** (`@electron-forge/cli`): a config dele (`forge.config.*`, ou `config.forge`
+  do `package.json`) é código de ferramenta; os makers, publishers e plugins dados como
+  `{ name, config }` contam como usados, e os plugins de Vite e webpack (também
+  `new VitePlugin({ ... })`) nomeiam as entradas dos processos, entradas de produção, e as configs
+  do bundler, código de ferramenta.
 - **electron-builder:** com a config dele (`electron-builder.*` ou a chave `build` do
   `package.json`), o pacote conta como usado, e os hooks (`afterSign`, `afterPack`,
   `beforeBuild`...) são código de ferramenta quando são arquivos do projeto, ou pacotes.
 - **Expo:** `app.config.*` e `metro.config.*` são entradas; os config `plugins` do `app.json` ou
   de um `app.config.*` lido estaticamente contam como uso de produção, e um plugin local é
   entrada. A entrada é o `main` do `package.json`, ou, sem ele, `App.*`. Com Expo Router, as
-  rotas em `app/` (ou `src/app/`) são entradas.
+  rotas em `app/` (ou `src/app/`, ou no `root` que o config plugin dele recebe) são entradas.
+- **React Native:** a CLI (`@react-native-community/cli` e as plataformas dela) conta como
+  usada; o `react-native.config.*` é código de ferramenta, e os pacotes nas `dependencies` dele e o
+  `npmPackageName` das `platforms` contam como uso de produção.
+- **Metro** (`metro`, `@react-native/metro-config` ou `expo`): o `metro.config.*` é código de
+  ferramenta; o transformer, o minifier e os plugins de assets que ele nomeia contam como usados.
+  O Metro escolhe um arquivo de plataforma (`button.ios.tsx`) para `./button`, então os de `src/`
+  (com as `resolver.platforms` e `sourceExts`; do `projectRoot`, cujo `index.*` é entrada) são
+  entradas de produção.
 
 ## Sentry
 

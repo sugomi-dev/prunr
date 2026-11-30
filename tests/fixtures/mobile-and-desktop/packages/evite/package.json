@@ -1,0 +1,9 @@
+{
+  "name": "evite",
+  "private": true,
+  "main": "./out/main/index.js",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-vite": "^2.0.0"
+  }
+}

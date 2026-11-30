@@ -3,7 +3,7 @@
 //! files, which are entries. `app.config.*` and `metro.config.*` are loaded by the CLI. The entry
 //! is the `main` of `package.json`, or, without one, the `App` component Expo's own entry loads.
 //! With Expo Router (`main: "expo-router/entry"`, or the package declared), the routes in `app/`
-//! are entries.
+//! (or in the `root` its config plugin gets) are entries.
 
 use std::path::Path;
 
@@ -39,16 +39,28 @@ impl Plugin for Expo {
                 .production
                 .extend(source_file(context.root, main)),
         }
-        if context.declared.contains("expo-router") {
-            contribution
-                .production
-                .extend(["app/**", "src/app/**"].map(String::from));
-        }
         let config = app_config(context.root);
         let expo = match &config["expo"] {
             Value::Null => &config,
             expo => expo,
         };
+        if context.declared.contains("expo-router") {
+            // The `root` the router's config plugin gets, else `app/`.
+            let root = expo["plugins"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find_map(|plugin| match plugin.as_array()?.as_slice() {
+                    [name, options, ..] if name == "expo-router" => options["root"].as_str(),
+                    _ => None,
+                });
+            match root {
+                Some(root) => contribution.production.push(super::folder(root)),
+                None => contribution
+                    .production
+                    .extend(["app/**", "src/app/**"].map(String::from)),
+            }
+        }
         for plugin in names(&expo["plugins"]) {
             if plugin.starts_with(['.', '/']) {
                 contribution
@@ -81,6 +93,9 @@ mod tests {
     use super::super::testing::*;
     use serde_json::json;
 
+    /// What Metro, on with Expo, adds.
+    const METRO: &str = "src/**/*.{ios,android,windows,web,native,default}.{js,jsx,json,ts,tsx}";
+
     #[test]
     fn config_plugins_router_routes_and_the_cli_configs_are_used() {
         let dir = project(&[
@@ -109,6 +124,7 @@ mod tests {
                 "app/**",
                 "src/app/**",
                 "plugins/withThing.js",
+                METRO,
             ])
         );
         assert_eq!(
@@ -119,6 +135,23 @@ mod tests {
                 "expo-build-properties",
                 "expo-router",
             ])
+        );
+    }
+
+    #[test]
+    fn the_routes_are_in_the_root_the_router_plugin_gets() {
+        let dir = project(&[(
+            "app.json",
+            r#"{ "plugins": [["expo-font", {}], ["expo-router", { "root": "./src/screens" }]] }"#,
+        )]);
+        let found = setup(
+            dir.path(),
+            &declared(&["expo", "expo-router"]),
+            &json!({ "main": "expo-router/entry" }),
+        );
+        assert_eq!(
+            found.production,
+            strings(&["app.config.*", "metro.config.*", "src/screens/**", METRO])
         );
     }
 
@@ -134,7 +167,7 @@ mod tests {
         let found = setup(dir.path(), &declared(&["expo"]), &json!({}));
         assert_eq!(
             found.production,
-            strings(&["app.config.*", "metro.config.*", "App.*"])
+            strings(&["app.config.*", "metro.config.*", "App.*", METRO])
         );
         assert_eq!(
             found.production_packages,
@@ -147,7 +180,7 @@ mod tests {
         );
         assert_eq!(
             found.production,
-            strings(&["app.config.*", "metro.config.*", "index.js"])
+            strings(&["app.config.*", "metro.config.*", "index.js", METRO])
         );
     }
 }

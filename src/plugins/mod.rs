@@ -22,11 +22,14 @@ mod electron;
 mod eleventy;
 mod esbuild;
 mod expo;
+mod filesystem_routing;
+mod fumadocs;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
 mod knex;
 mod mdx;
+mod metro;
 mod mocha;
 mod nest;
 mod next;
@@ -38,8 +41,12 @@ mod pm2;
 mod postcss;
 mod preconstruct;
 mod react;
+mod react_email;
+mod react_native;
 mod react_router;
 mod relay;
+mod remotion;
+mod rspress;
 mod runners;
 mod sentry;
 mod sequelize;
@@ -48,6 +55,7 @@ mod static_config;
 mod svelte;
 mod sveltekit;
 mod swc;
+mod tanstack_router;
 mod tools;
 mod typeorm;
 mod typescript;
@@ -340,6 +348,18 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &relay::Relay,
     &tools::I18NEXT_PARSER,
     &tools::LINGUI,
+    // React, mobile, Astro and documentation sites
+    &tanstack_router::TanStackRouter,
+    &filesystem_routing::FilesystemRouting,
+    &react_email::ReactEmail,
+    &remotion::Remotion,
+    &react_native::ReactNative,
+    &metro::Metro,
+    &electron::ElectronForge,
+    &rspress::Rspress,
+    &fumadocs::Fumadocs,
+    &tools::EXPRESSIVE_CODE,
+    &tools::LUNARIA,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -717,6 +737,17 @@ mod tests {
                 "relay-compiler",
                 "i18next-parser",
                 "@lingui/cli",
+                "@tanstack/react-router",
+                "filesystem-routing",
+                "react-email",
+                "remotion",
+                "react-native",
+                "metro",
+                "@electron-forge/cli",
+                "@rspress/core",
+                "fumadocs-mdx",
+                "astro-expressive-code",
+                "@lunariajs/core"
             ]
         );
     }

@@ -1,0 +1,6 @@
+{
+  "name": "firebase-app",
+  "private": true,
+  "scripts": { "test": "firebase emulators:exec --only firestore \"node scripts/emulated.js\"" },
+  "devDependencies": { "firebase-tools": "^13.0.0" }
+}

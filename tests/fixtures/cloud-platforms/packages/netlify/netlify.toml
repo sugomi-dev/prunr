@@ -1,0 +1,13 @@
+[build]
+  command = "node scripts/build.js"
+  edge_functions = "edge"
+
+[functions]
+  directory = "functions"
+  external_node_modules = ["sharp"]
+
+[[plugins]]
+  package = "@netlify/plugin-lighthouse"
+
+[[plugins]]
+  package = "/plugins/local"

@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeDevCommand": "node scripts/dev.js",
+    "beforeBuildCommand": { "script": "node scripts/build.js", "cwd": "." }
+  }
+}

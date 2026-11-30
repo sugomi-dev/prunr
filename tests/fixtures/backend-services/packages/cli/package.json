@@ -1,0 +1,11 @@
+{
+  "name": "cli",
+  "private": true,
+  "oclif": {
+    "commands": "./dist/commands",
+    "plugins": ["@oclif/plugin-help"],
+    "devPlugins": ["@oclif/plugin-warn-if-update-available"]
+  },
+  "dependencies": { "@oclif/core": "^4.0.0", "@oclif/plugin-help": "^6.0.0" },
+  "devDependencies": { "@oclif/plugin-warn-if-update-available": "^3.0.0" }
+}

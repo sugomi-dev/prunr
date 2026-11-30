@@ -1,0 +1,1 @@
+{ "id": "claw", "providers": [{ "providerCatalogEntry": "./src/catalog.ts" }] }

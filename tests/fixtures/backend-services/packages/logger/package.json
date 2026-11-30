@@ -1,0 +1,6 @@
+{
+  "name": "logger",
+  "private": true,
+  "scripts": { "start": "node src/logger.js" },
+  "dependencies": { "pino": "^9.0.0", "pino-loki": "^2.0.0", "pino-pretty": "^11.0.0" }
+}

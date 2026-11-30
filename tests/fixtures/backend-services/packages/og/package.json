@@ -1,0 +1,6 @@
+{
+  "name": "og",
+  "private": true,
+  "scripts": { "dev": "next dev" },
+  "dependencies": { "@vercel/og": "^0.6.0", "next": "^15.0.0" }
+}

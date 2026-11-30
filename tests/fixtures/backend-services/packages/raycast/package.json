@@ -1,0 +1,7 @@
+{
+  "name": "raycast-extension",
+  "private": true,
+  "commands": [{ "name": "search", "mode": "view" }],
+  "tools": [{ "name": "lookup" }],
+  "dependencies": { "@raycast/api": "^1.0.0" }
+}

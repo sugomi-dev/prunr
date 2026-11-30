@@ -1,0 +1,10 @@
+{
+  "name": "video",
+  "private": true,
+  "scripts": { "deploy": "remotion lambda sites create src/site/index.ts" },
+  "dependencies": {
+    "@remotion/cli": "^4.0.0",
+    "@remotion/lambda": "^4.0.0",
+    "remotion": "^4.0.0"
+  }
+}

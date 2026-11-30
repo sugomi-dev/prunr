@@ -1,0 +1,5 @@
+{
+  "name": "fuma",
+  "private": true,
+  "dependencies": { "fumadocs-mdx": "^11.0.0" }
+}

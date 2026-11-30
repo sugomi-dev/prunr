@@ -2392,3 +2392,33 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
         "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn next_intl_next_mdx_tanstack_router_filesystem_routing_react_email_and_remotion_entries() {
+    let run = check("react-frameworks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/video/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn react_native_metro_expo_router_electron_forge_and_electron_vite_entries_and_packages() {
+    let run = check("mobile-and-desktop");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/evite/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn fumadocs_rspress_and_the_astro_integrations_entries_and_packages() {
+    let run = check("docs-sites");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/rspress/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

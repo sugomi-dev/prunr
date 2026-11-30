@@ -1,0 +1,12 @@
+{
+  "name": "forge",
+  "private": true,
+  "main": ".vite/build/main.js",
+  "scripts": { "start": "electron-forge start" },
+  "devDependencies": {
+    "@electron-forge/cli": "^7.0.0",
+    "@electron-forge/maker-zip": "^7.0.0",
+    "@electron-forge/plugin-vite": "^7.0.0",
+    "electron": "^33.0.0"
+  }
+}

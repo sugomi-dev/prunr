@@ -1,0 +1,16 @@
+{
+  "name": "mobile",
+  "private": true,
+  "main": "expo-router/entry",
+  "dependencies": {
+    "expo": "^52.0.0",
+    "expo-router": "^4.0.0",
+    "react": "^18.0.0",
+    "react-native": "^0.76.0",
+    "react-native-vector-icons": "^10.0.0"
+  },
+  "devDependencies": {
+    "@react-native-community/cli": "^15.0.0",
+    "react-native-svg-transformer": "^1.5.0"
+  }
+}

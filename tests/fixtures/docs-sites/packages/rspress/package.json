@@ -1,0 +1,9 @@
+{
+  "name": "rspress",
+  "private": true,
+  "dependencies": {
+    "@rspress/core": "^2.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

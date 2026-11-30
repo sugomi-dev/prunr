@@ -385,3 +385,93 @@ A script that runs a file with `tsx`, `ts-node` (and `ts-node-esm`, `ts-node-dev
 the packages named in `modern`, `requireLegacy`, `globalVariableLegacy` and
 `requireChartJSLegacy`, in a call to what it exports, count as used by the file of the call,
 without `dependencies.ignore`.
+
+## Cucumber, Jasmine, Karma, WebdriverIO and other test runners
+
+Each one turns on with its package declared; the files it runs are test code, and the packages
+its config names count as a test use:
+
+- **Cucumber** (`@cucumber/cucumber`): `features/**/*.{js,cjs,mjs}`, plus what `import` and
+  `require` name in each profile of `cucumber.json` (or `.yaml`, `.yml`, `.js`, `.cjs`, `.mjs`):
+  globs, files or folders. `requireModule` and the custom formatters of `format` count as used.
+- **Jasmine:** the `spec_files` and `helpers` of `spec/support/jasmine.json` (or `.js`, `.cjs`,
+  `.mjs`, or the one a script passes with `--config`), relative to `spec_dir`; without it,
+  `spec/**/*[sS]pec.{js,mjs}` and `spec/helpers/**`. The `requires` and the `loader` are loaded,
+  and so are the files a script passes to `jasmine`.
+- **Karma:** `karma.conf.js` (or `.ts`, also in `.config/`, or the one of `karma start <config>`)
+  exports a function; the object it passes to `config.set` is read. The `files` (relative to
+  `basePath`) are test code, the `frameworks` count as used (`jasmine` is `jasmine-core`), and so
+  do the `plugins`, or, without them, every `karma-*` package declared.
+- **nyc:** the `extends` and `require` of `.nycrc` (and `.json`, `.yml`, `.yaml`),
+  `nyc.config.*` or the `nyc` key of `package.json` count as used, and the command nyc runs
+  (`nyc --reporter lcov mocha`) is read like a script.
+- **Playwright for components** (`@playwright/experimental-ct-*`): `playwright-ct.config.*` is
+  read like Playwright's, and `playwright/index.*` (or the one in `use.ctTemplateDir`) is test
+  code.
+- **playwright-test and Web Test Runner** (`@web/test-runner`): the paths a script passes to
+  `playwright-test`, `wtr` or `web-test-runner` are tests, like with the runners above, and so
+  are the `files` of `web-test-runner.config.*` (also in `groups`). `--puppeteer` and
+  `--playwright` use `@web/test-runner-puppeteer` and `@web/test-runner-playwright`.
+- **WebdriverIO** (`@wdio/cli`): the `config` exported by `wdio.conf.*` (or by the one of
+  `wdio run <config>`): the `specs` and `suites` are tests, relative to the config, and the
+  `framework`, `runner` (`local` by default), `reporters` and `services` name packages (`mocha` is
+  `@wdio/mocha-framework`; `chromedriver` is `wdio-chromedriver-service` when that is the one
+  declared).
+- **Maestro:** with a `.maestro/` folder, the JavaScript files its flows run with `runScript` are
+  test code, relative to the flow.
+- **Mock Service Worker** (`msw`): `mockServiceWorker.js`, in each `msw.workerDirectory` of
+  `package.json` or at the root, is test code.
+- **Evalite:** `**/*.eval.{ts,mts}` are tests; `evalite.config.*` is a tool file and its
+  `setupFiles` are loaded.
+- **Rstest** (`@rstest/core`): the `include` of `rstest.config.*` (or the one a script passes with
+  `--config`), by default `**/*.{test,spec}.*`, and the `__mocks__` folders are tests. Also read:
+  `setupFiles` and `globalSetup`, `testEnvironment` (`jsdom`, `happy-dom`), the coverage provider,
+  the browser mode, the names of `resolve.alias` and the projects written in `projects`.
+
+## Lost Pixel, Ladle and React Cosmos
+
+- **Lost Pixel:** `lostpixel.config.*` is a tool file.
+- **Ladle** (`@ladle/react`): `src/**/*.stories.*` (or the `stories` of `.ladle/config.*`) and
+  `.ladle/components.*` are test code.
+- **React Cosmos:** the fixtures (`*.fixture.*`, `fixture.*` and the `__fixtures__` folders, or
+  the `fixtureFileSuffix` and `fixturesDir` of `cosmos.config.json`) and the decorators
+  (`cosmos.decorator.*`) are test code; the `plugins` of the config count as used.
+
+## Stylelint, markdownlint, remark, textlint, CSpell, xo and other linters
+
+As with ESLint, with the tool's config in the project its package counts as used, even with no
+script that runs it, and so do the packages the config names (a JavaScript config is a tool file):
+
+- **Stylelint:** `.stylelintrc*`, `stylelint.config.*` (also in `.config/`) or the `stylelint` key
+  of `package.json`; the `extends`, `plugins` and `customSyntax`, also in `overrides`.
+- **markdownlint** (`markdownlint-cli` and `markdownlint-cli2`): `.markdownlint.*` and
+  `.markdownlint-cli2.*`; the `extends`, `customRules`, `markdownItPlugins` and
+  `outputFormatters`.
+- **remark** (`remark-cli`) and **mdxlint:** `.remarkrc*` or the `remarkConfig` key, and
+  `.mdxlintrc*` or the `mdxlint` key; the `plugins` name packages, also in shorthand
+  (`preset-lint-recommended` is `remark-preset-lint-recommended`).
+- **textlint:** `.textlintrc*` or the `textlint` key; the keys of `rules` (`no-todo` is
+  `textlint-rule-no-todo`, `preset-x` is `textlint-rule-preset-x`), `filters`
+  (`textlint-filter-rule-*`) and `plugins` (`textlint-plugin-*`).
+- **CSpell:** `cspell.json`, `.cspell.json`, `cspell.config.*` and the other names CSpell looks
+  for (also in `.vscode/` and `.config/`), or the `cspell` key; the `import` names packages.
+- **xo:** `.xo-config*`, `xo.config.*` or the `xo` key, read like an ESLint config.
+- **LintHTML** (`@linthtml/linthtml`): `.linthtmlrc*`, `linthtml.config.*` or the `linthtmlConfig`
+  key; the `extends` and `plugins`.
+- **ember-template-lint:** `.template-lintrc.*`; the `plugins`.
+- **Rslint** (`@rslint/core`) and **oxfmt:** `rslint.config.*` or `rslint.json`, and
+  `.oxfmtrc.json` or `oxfmt.config.*`.
+
+## Danger, dependency-cruiser, size-limit, Commitizen and other repository checks
+
+- **Danger:** `dangerfile.*` (or `Dangerfile.*`) is a tool file.
+- **dependency-cruiser:** `.dependency-cruiser.*`.
+- **lockfile-lint, npm-package-json-lint and syncpack:** their cosmiconfig files
+  (`.lockfile-lintrc*`, `.npmpackagejsonlintrc*`, `npmpackagejsonlint.config.*`,
+  `.syncpackrc*`, `syncpack.config.*`...) or their key in `package.json`; the `extends` of
+  npm-package-json-lint names packages.
+- **size-limit:** `.size-limit.*`, `size-limit.config.*` or the `size-limit` key; every
+  `@size-limit/*` package declared counts as used, because size-limit loads them on its own.
+- **Commitizen:** the `path` of `.czrc`, `.cz.json` or the `config.commitizen` key of
+  `package.json` is the adapter: a package (also `./node_modules/cz-conventional-changelog`, as
+  `commitizen init` writes it) or a project file.

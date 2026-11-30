@@ -5,8 +5,9 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrayExpressionElement, AssignmentTarget, BinaryOperator, BindingPattern, Declaration,
-    Expression, ObjectPropertyKind, Statement, VariableDeclaration,
+    ArrayExpressionElement, ArrowFunctionBody, AssignmentTarget, BinaryOperator, BindingPattern,
+    Declaration, ExportDefaultDeclarationKind, Expression, ObjectPropertyKind, Statement,
+    VariableDeclaration,
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
@@ -120,6 +121,105 @@ pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
         found
     })
     .unwrap_or_default()
+}
+
+/// The object a file exports by the name `name`: `export const config = { ... }`,
+/// `exports.config = { ... }` or `module.exports.config = { ... }` (WebdriverIO's `config`).
+pub fn exported(source: &str, path: &Path, name: &str) -> Option<Value> {
+    parse(source, path, |body, scope| {
+        let mut found = None;
+        for statement in body {
+            if let Statement::ExportDeclaration(export) = statement
+                && let Declaration::VariableDeclaration(declaration) = &export.declaration
+            {
+                for declarator in &declaration.declarations {
+                    if let (BindingPattern::BindingIdentifier(id), Some(init)) =
+                        (&declarator.id, &declarator.init)
+                        && id.name == name
+                    {
+                        found = Some(init);
+                    }
+                }
+            }
+            found = exports_property(statement, name).or(found);
+        }
+        match value(found?, scope) {
+            object @ Value::Object(_) => Some(object),
+            _ => None,
+        }
+    })
+    .flatten()
+}
+
+/// What `exports.<name> = ...` or `module.exports.<name> = ...` assigns, in a statement.
+fn exports_property<'s, 'a>(
+    statement: &'s Statement<'a>,
+    name: &str,
+) -> Option<&'s Expression<'a>> {
+    if let Statement::ExpressionStatement(statement) = statement
+        && let Expression::AssignmentExpression(assignment) = &statement.expression
+        && let AssignmentTarget::StaticMemberExpression(target) = &assignment.left
+        && target.property.name == name
+    {
+        let exports = match &target.object {
+            Expression::Identifier(id) => id.name == "exports",
+            Expression::StaticMemberExpression(member) => {
+                member.property.name == "exports"
+                    && matches!(&member.object, Expression::Identifier(id) if id.name == "module")
+            }
+            _ => false,
+        };
+        return exports.then_some(&assignment.right);
+    }
+    None
+}
+
+/// The object the function a file exports passes to `set`, among its first statements (Karma's
+/// `module.exports = function (config) { config.set({ ... }) }`).
+pub fn set_by_exported_function(source: &str, path: &Path) -> Option<Value> {
+    parse(source, path, |body, scope| {
+        let mut statements = None;
+        for statement in body {
+            let function = match statement {
+                Statement::ExportDefaultDeclaration(export) => match &export.declaration {
+                    ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
+                        function.body.as_ref().map(|body| &body.statements[..])
+                    }
+                    declaration => declaration.as_expression().and_then(function_body),
+                },
+                statement => module_exports(statement).and_then(function_body),
+            };
+            statements = function.or(statements);
+        }
+        statements?.iter().find_map(|statement| {
+            if let Statement::ExpressionStatement(statement) = statement
+                && let Expression::CallExpression(call) = &statement.expression
+                && let Expression::StaticMemberExpression(callee) = &call.callee
+                && callee.property.name == "set"
+                && let Some(options) = call.arguments.first().and_then(|a| a.as_expression())
+                && let object @ Value::Object(_) = value(options, scope)
+            {
+                return Some(object);
+            }
+            None
+        })
+    })
+    .flatten()
+}
+
+/// The statements of a function or arrow function.
+fn function_body<'s, 'a>(expression: &'s Expression<'a>) -> Option<&'s [Statement<'a>]> {
+    match expression.get_inner_expression() {
+        Expression::FunctionExpression(function) => {
+            function.body.as_ref().map(|body| &body.statements[..])
+        }
+        Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
+            ArrowFunctionBody::FunctionBody(body) => Some(&body.statements[..]),
+            // `(config) => config.set({ ... })` returns what `set` does.
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The text of a piece of a path: a string, or the file's folder (`__dirname`) as `./folder`.
@@ -365,5 +465,61 @@ mod tests {
         );
         let broken = constructed("new (", std::path::Path::new("x.ts"), "DataSource");
         assert!(broken.is_empty());
+    }
+
+    #[test]
+    fn a_named_export_is_read_from_esm_and_commonjs() {
+        let path = std::path::Path::new("wdio.conf.ts");
+        let read = |source| exported(source, path, "config");
+        assert_eq!(
+            read("export const config: Options = { a: 1 }, other = 2;"),
+            Some(json!({ "a": 1.0 }))
+        );
+        assert_eq!(
+            read("exports.config = { b: 'x' };"),
+            Some(json!({ "b": "x" }))
+        );
+        assert_eq!(
+            read("module.exports.config = { c: true };"),
+            Some(json!({ "c": true }))
+        );
+        for source in [
+            "export const other = { a: 1 };",
+            "export const config = load();",
+            "export function config() {}",
+            "exports.other = { a: 1 };",
+            "window.exports.config = { a: 1 };",
+            "x.y.config = { a: 1 };",
+            "module.other.config = { a: 1 };",
+            "foo().config = { a: 1 };",
+            "export const config = {",
+        ] {
+            assert_eq!(read(source), None, "{source}");
+        }
+    }
+
+    #[test]
+    fn the_object_an_exported_function_sets_is_read() {
+        let path = std::path::Path::new("karma.conf.ts");
+        let read = |source| set_by_exported_function(source, path);
+        for source in [
+            "module.exports = function (config) { config.set({ a: 1 }); };",
+            "module.exports = (config) => { const x = 1; config.set({ a: 1 }); };",
+            "export default function (config) { config.set({ a: 1 }) }",
+            "export default (config: Config) => { config.set({ a: 1 }) };",
+        ] {
+            assert_eq!(read(source), Some(json!({ "a": 1.0 })), "{source}");
+        }
+        for source in [
+            "module.exports = { a: 1 };",
+            "export default function (config) { config.get({ a: 1 }); f(); }",
+            "module.exports = function (config) { config.set(options); set({ a: 1 }); };",
+            "export default class {}",
+            "export default function f(config);",
+            "module.exports = (config) => config.set({ a: 1 });",
+            "module.exports = function (",
+        ] {
+            assert_eq!(read(source), None, "{source}");
+        }
     }
 }

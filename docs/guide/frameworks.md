@@ -393,3 +393,96 @@ opções: `new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-annotatio
 declarado, os pacotes nomeados em `modern`, `requireLegacy`, `globalVariableLegacy` e
 `requireChartJSLegacy`, numa chamada do que ele exporta, contam como usados pelo arquivo da
 chamada, sem `dependencies.ignore`.
+
+## Cucumber, Jasmine, Karma, WebdriverIO e outros runners de teste
+
+Cada um liga com o pacote declarado; os arquivos que ele roda são código de teste, e os pacotes
+que a configuração nomeia contam como uso de teste:
+
+- **Cucumber** (`@cucumber/cucumber`): `features/**/*.{js,cjs,mjs}`, mais o que `import` e
+  `require` nomeiam em cada perfil do `cucumber.json` (ou `.yaml`, `.yml`, `.js`, `.cjs`,
+  `.mjs`): globs, arquivos ou pastas. O `requireModule` e os formatadores próprios de `format`
+  contam como usados.
+- **Jasmine:** os `spec_files` e `helpers` do `spec/support/jasmine.json` (ou `.js`, `.cjs`,
+  `.mjs`, ou o que um script passa com `--config`), relativos ao `spec_dir`; sem ele,
+  `spec/**/*[sS]pec.{js,mjs}` e `spec/helpers/**`. Os `requires` e o `loader` são carregados, e
+  também os arquivos que um script passa ao `jasmine`.
+- **Karma:** o `karma.conf.js` (ou `.ts`, também em `.config/`, ou o do `karma start <config>`)
+  exporta uma função; o objeto que ela passa ao `config.set` é lido. Os `files` (relativos ao
+  `basePath`) são código de teste, os `frameworks` contam como usados (`jasmine` é
+  `jasmine-core`), e os `plugins` também, ou, sem eles, todo pacote `karma-*` declarado.
+- **nyc:** o `extends` e o `require` do `.nycrc` (e `.json`, `.yml`, `.yaml`), do
+  `nyc.config.*` ou da chave `nyc` do `package.json` contam como usados, e o comando que o nyc
+  roda (`nyc --reporter lcov mocha`) é lido como um script.
+- **Playwright para componentes** (`@playwright/experimental-ct-*`): o `playwright-ct.config.*` é
+  lido como o do Playwright, e o `playwright/index.*` (ou o do `use.ctTemplateDir`) é código de
+  teste.
+- **playwright-test e Web Test Runner** (`@web/test-runner`): os caminhos que um script passa ao
+  `playwright-test`, ao `wtr` ou ao `web-test-runner` são testes, como nos runners acima, e os
+  `files` do `web-test-runner.config.*` (também em `groups`) também. `--puppeteer` e
+  `--playwright` usam `@web/test-runner-puppeteer` e `@web/test-runner-playwright`.
+- **WebdriverIO** (`@wdio/cli`): o `config` que o `wdio.conf.*` (ou o do `wdio run <config>`)
+  exporta: os `specs` e as `suites` são testes, relativos à configuração, e o `framework`, o
+  `runner` (`local` por padrão), os `reporters` e os `services` nomeiam pacotes (`mocha` é
+  `@wdio/mocha-framework`; `chromedriver` é `wdio-chromedriver-service` quando é esse o
+  declarado).
+- **Maestro:** com uma pasta `.maestro/`, os arquivos JavaScript que os fluxos rodam com
+  `runScript` são código de teste, relativos ao fluxo.
+- **Mock Service Worker** (`msw`): o `mockServiceWorker.js`, em cada `msw.workerDirectory` do
+  `package.json` ou na raiz, é código de teste.
+- **Evalite:** `**/*.eval.{ts,mts}` são testes; o `evalite.config.*` é arquivo da ferramenta e
+  os `setupFiles` dele são carregados.
+- **Rstest** (`@rstest/core`): o `include` do `rstest.config.*` (ou do que um script passa com
+  `--config`), por padrão `**/*.{test,spec}.*`, e as pastas `__mocks__` são testes. Também são
+  lidos: `setupFiles` e `globalSetup`, o `testEnvironment` (`jsdom`, `happy-dom`), o provedor de
+  cobertura, o modo navegador, os nomes de `resolve.alias` e os projetos escritos em `projects`.
+
+## Lost Pixel, Ladle e React Cosmos
+
+- **Lost Pixel:** o `lostpixel.config.*` é arquivo da ferramenta.
+- **Ladle** (`@ladle/react`): `src/**/*.stories.*` (ou os `stories` do `.ladle/config.*`) e
+  `.ladle/components.*` são código de teste.
+- **React Cosmos:** as fixtures (`*.fixture.*`, `fixture.*` e as pastas `__fixtures__`, ou o
+  `fixtureFileSuffix` e o `fixturesDir` do `cosmos.config.json`) e os decorators
+  (`cosmos.decorator.*`) são código de teste; os `plugins` da configuração contam como usados.
+
+## Stylelint, markdownlint, remark, textlint, CSpell, xo e outros linters
+
+Como no ESLint, com a configuração da ferramenta no projeto o pacote dela conta como usado, mesmo
+sem script que o rode, e os pacotes que a configuração nomeia também (uma configuração em
+JavaScript é arquivo da ferramenta):
+
+- **Stylelint:** `.stylelintrc*`, `stylelint.config.*` (também em `.config/`) ou a chave
+  `stylelint` do `package.json`; o `extends`, os `plugins` e o `customSyntax`, também em
+  `overrides`.
+- **markdownlint** (`markdownlint-cli` e `markdownlint-cli2`): `.markdownlint.*` e
+  `.markdownlint-cli2.*`; o `extends`, as `customRules`, os `markdownItPlugins` e os
+  `outputFormatters`.
+- **remark** (`remark-cli`) e **mdxlint:** `.remarkrc*` ou a chave `remarkConfig`, e
+  `.mdxlintrc*` ou a chave `mdxlint`; os `plugins` nomeiam pacotes, também na forma curta
+  (`preset-lint-recommended` é `remark-preset-lint-recommended`).
+- **textlint:** `.textlintrc*` ou a chave `textlint`; as chaves de `rules` (`no-todo` é
+  `textlint-rule-no-todo`, `preset-x` é `textlint-rule-preset-x`), de `filters`
+  (`textlint-filter-rule-*`) e de `plugins` (`textlint-plugin-*`).
+- **CSpell:** `cspell.json`, `.cspell.json`, `cspell.config.*` e os outros nomes que o CSpell
+  procura (também em `.vscode/` e `.config/`), ou a chave `cspell`; o `import` nomeia pacotes.
+- **xo:** `.xo-config*`, `xo.config.*` ou a chave `xo`, lidos como uma configuração do ESLint.
+- **LintHTML** (`@linthtml/linthtml`): `.linthtmlrc*`, `linthtml.config.*` ou a chave
+  `linthtmlConfig`; o `extends` e os `plugins`.
+- **ember-template-lint:** `.template-lintrc.*`; os `plugins`.
+- **Rslint** (`@rslint/core`) e **oxfmt:** `rslint.config.*` ou `rslint.json`, e
+  `.oxfmtrc.json` ou `oxfmt.config.*`.
+
+## Danger, dependency-cruiser, size-limit, Commitizen e outras verificações do repositório
+
+- **Danger:** o `dangerfile.*` (ou `Dangerfile.*`) é arquivo da ferramenta.
+- **dependency-cruiser:** o `.dependency-cruiser.*`.
+- **lockfile-lint, npm-package-json-lint e syncpack:** os arquivos de cosmiconfig de cada um
+  (`.lockfile-lintrc*`, `.npmpackagejsonlintrc*`, `npmpackagejsonlint.config.*`,
+  `.syncpackrc*`, `syncpack.config.*`...) ou a chave de cada um no `package.json`; o `extends`
+  do npm-package-json-lint nomeia pacotes.
+- **size-limit:** `.size-limit.*`, `size-limit.config.*` ou a chave `size-limit`; todo pacote
+  `@size-limit/*` declarado conta como usado, porque o size-limit os carrega sozinho.
+- **Commitizen:** o `path` do `.czrc`, do `.cz.json` ou da chave `config.commitizen` do
+  `package.json` é o adaptador: um pacote (também `./node_modules/cz-conventional-changelog`, como
+  o `commitizen init` escreve) ou um arquivo do projeto.

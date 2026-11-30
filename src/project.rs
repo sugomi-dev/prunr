@@ -631,29 +631,28 @@ fn source_files(
     walked: &[PathBuf],
     tracked: &[String],
 ) -> BTreeMap<PathBuf, FileId> {
-    // The walk finds files; a file git tracks may be gone from the disk.
-    let walked = walked.iter().map(|path| (path.clone(), true));
-    // A file git tracks is part of the project even when an ignore pattern matches it
-    // (`mocha.js` in .gitignore, for a bundle at the root, also matches `bin/mocha.js`).
-    let tracked = tracked.iter().map(|path| (root.join(path), false));
-    let mut files = BTreeMap::new();
-    for (path, exists) in walked.chain(tracked) {
-        let source = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|extension| {
-                EXTENSIONS.contains(&extension) || compiled.contains(&extension)
-            });
+    let source = |path: &Path| {
+        let extension = path.extension().and_then(|e| e.to_str());
         let installed = path
             .components()
             .any(|part| part.as_os_str() == "node_modules");
-        if source
+        extension.is_some_and(|e| EXTENSIONS.contains(&e) || compiled.contains(&e))
             && !installed
-            && !is_declaration(&path)
-            && !files.contains_key(&path)
-            && (exists || path.is_file())
-        {
-            let id = file_id(root, &path).expect("walked files are under the root");
+            && !is_declaration(path)
+    };
+    let id = |path: &Path| file_id(root, path).expect("walked files are under the root");
+    // The walk finds files, sorted: the map is built in one go.
+    let mut files: BTreeMap<PathBuf, FileId> = walked
+        .iter()
+        .filter(|path| source(path))
+        .map(|path| (path.clone(), id(path)))
+        .collect();
+    // A file git tracks is part of the project even when an ignore pattern matches it
+    // (`mocha.js` in .gitignore, for a bundle at the root, also matches `bin/mocha.js`), unless
+    // it is gone from the disk.
+    for path in tracked.iter().map(|path| root.join(path)) {
+        if source(&path) && !files.contains_key(&path) && path.is_file() {
+            let id = id(&path);
             files.insert(path, id);
         }
     }

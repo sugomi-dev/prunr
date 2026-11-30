@@ -2443,3 +2443,17 @@ fn a_registered_custom_element_is_used_and_stencil_components_are_entries() {
          errors: 3, warnings: 0\n"
     );
 }
+
+#[test]
+fn ember_and_marko_files_are_entries_and_svelte_package_maps_its_build_to_src_lib() {
+    let run = check("ember-marko-svelte-package");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/ember-app/app/utils/orphan.js\n\
+         unused-dependency     unused-dev\n\
+         unused-dependency     unused-taglib (packages/marko-app)\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}

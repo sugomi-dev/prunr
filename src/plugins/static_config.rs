@@ -1,73 +1,171 @@
 //! A configuration file read without running it: the object it exports, as JSON.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrayExpressionElement, AssignmentTarget, BindingPattern, Expression, ObjectPropertyKind,
-    Statement,
+    ArrayExpressionElement, AssignmentTarget, BinaryOperator, BindingPattern, Declaration,
+    Expression, ObjectPropertyKind, Statement, VariableDeclaration,
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 use serde_json::Value;
 
-/// The object a configuration file exports, as JSON: literals are kept, anything only known at
-/// runtime is `null`. `None` when the file does not export an object.
-pub fn static_config(source: &str, path: &std::path::Path) -> Option<Value> {
+/// What the values of a file can refer to: its top-level constants and its folder, relative to
+/// the root (`__dirname`).
+struct Scope<'s, 'a> {
+    constants: BTreeMap<&'s str, &'s Expression<'a>>,
+    folder: String,
+}
+
+/// Parses a file and hands its statements and scope to `read`. `None` when it does not parse.
+fn parse<T>(source: &str, path: &Path, read: impl FnOnce(&[Statement], &Scope) -> T) -> Option<T> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path).unwrap_or(SourceType::cjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
     if !parsed.diagnostics.is_empty() {
         return None;
     }
+    let body = &parsed.program.body;
     let mut constants = BTreeMap::new();
-    let mut exported = None;
-    for statement in &parsed.program.body {
-        match statement {
-            Statement::VariableDeclaration(declaration) => {
-                for declarator in &declaration.declarations {
-                    if let (BindingPattern::BindingIdentifier(id), Some(init)) =
-                        (&declarator.id, &declarator.init)
-                    {
-                        constants.insert(id.name.as_str(), init);
-                    }
-                }
+    for declaration in body.iter().filter_map(variables) {
+        for declarator in &declaration.declarations {
+            if let (BindingPattern::BindingIdentifier(id), Some(init)) =
+                (&declarator.id, &declarator.init)
+            {
+                constants.insert(id.name.as_str(), init);
             }
-            Statement::ExportDefaultDeclaration(export) => {
-                exported = export.declaration.as_expression();
-            }
-            Statement::ExpressionStatement(statement) => {
-                if let Expression::AssignmentExpression(assignment) = &statement.expression
-                    && let AssignmentTarget::StaticMemberExpression(target) = &assignment.left
-                    && target.property.name == "exports"
-                    && matches!(&target.object, Expression::Identifier(id) if id.name == "module")
-                {
-                    exported = Some(&assignment.right);
-                }
-            }
-            _ => {}
         }
     }
-    match value(exported?, &constants) {
-        object @ Value::Object(_) => Some(object),
+    let folder = super::normalize(path.parent().unwrap_or(Path::new("")));
+    Some(read(body, &Scope { constants, folder }))
+}
+
+/// The variables a statement declares, exported or not.
+fn variables<'s, 'a>(statement: &'s Statement<'a>) -> Option<&'s VariableDeclaration<'a>> {
+    match statement {
+        Statement::VariableDeclaration(declaration) => Some(declaration),
+        Statement::ExportDeclaration(export) => match &export.declaration {
+            Declaration::VariableDeclaration(declaration) => Some(declaration),
+            _ => None,
+        },
         _ => None,
     }
 }
 
+/// What `module.exports = ...` assigns, in a statement.
+fn module_exports<'s, 'a>(statement: &'s Statement<'a>) -> Option<&'s Expression<'a>> {
+    if let Statement::ExpressionStatement(statement) = statement
+        && let Expression::AssignmentExpression(assignment) = &statement.expression
+        && let AssignmentTarget::StaticMemberExpression(target) = &assignment.left
+        && target.property.name == "exports"
+        && matches!(&target.object, Expression::Identifier(id) if id.name == "module")
+    {
+        return Some(&assignment.right);
+    }
+    None
+}
+
+/// The object a configuration file exports, as JSON: literals are kept, anything only known at
+/// runtime is `null`. `None` when the file does not export an object.
+pub fn static_config(source: &str, path: &Path) -> Option<Value> {
+    parse(source, path, |body, scope| {
+        let mut exported = None;
+        for statement in body {
+            match statement {
+                Statement::ExportDefaultDeclaration(export) => {
+                    exported = export.declaration.as_expression();
+                }
+                statement => exported = module_exports(statement).or(exported),
+            }
+        }
+        match value(exported?, scope) {
+            object @ Value::Object(_) => Some(object),
+            _ => None,
+        }
+    })
+    .flatten()
+}
+
 /// The objects `new <class>(...)` gets as its first argument, in the declarations and exports of
 /// a file (`export const source = new DataSource({ ... })`).
-pub fn constructed(_source: &str, _path: &std::path::Path, _class: &str) -> Vec<Value> {
-    Vec::new()
+pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
+    parse(source, path, |body, scope| {
+        let mut found = Vec::new();
+        for statement in body {
+            let expressions: Vec<&Expression> = match statement {
+                Statement::ExportDefaultDeclaration(export) => {
+                    export.declaration.as_expression().into_iter().collect()
+                }
+                statement => match variables(statement) {
+                    Some(declaration) => declaration
+                        .declarations
+                        .iter()
+                        .filter_map(|declarator| declarator.init.as_ref())
+                        .collect(),
+                    None => module_exports(statement).into_iter().collect(),
+                },
+            };
+            for expression in expressions {
+                if let Expression::NewExpression(new) = expression.get_inner_expression()
+                    && matches!(&new.callee, Expression::Identifier(id) if id.name == class)
+                    && let Some(options) = new.arguments.first().and_then(|a| a.as_expression())
+                    && let object @ Value::Object(_) = value(options, scope)
+                {
+                    found.push(object);
+                }
+            }
+        }
+        found
+    })
+    .unwrap_or_default()
+}
+
+/// The text of a piece of a path: a string, or the file's folder (`__dirname`) as `./folder`.
+fn piece(expression: &Expression, scope: &Scope) -> Option<String> {
+    match expression.get_inner_expression() {
+        Expression::Identifier(id) if id.name == "__dirname" => Some(format!("./{}", scope.folder)),
+        expression => value(expression, scope).as_str().map(str::to_string),
+    }
+}
+
+/// A path built from pieces: one that starts in the file's folder (`./`) is tidied up, relative
+/// to the root.
+fn tidy(path: String) -> Value {
+    Value::String(match path.strip_prefix("./") {
+        Some(rest) => format!("./{}", super::normalize(Path::new(rest))),
+        None => path,
+    })
 }
 
 /// The JSON value of a literal expression; `null` for anything else.
-fn value(expression: &Expression, constants: &BTreeMap<&str, &Expression>) -> Value {
+fn value(expression: &Expression, scope: &Scope) -> Value {
     match expression.get_inner_expression() {
         Expression::StringLiteral(literal) => Value::String(literal.value.display().to_string()),
         Expression::TemplateLiteral(template) => {
-            template.single_quasi().map_or(Value::Null, |quasi| {
-                Value::String(quasi.display().to_string())
-            })
+            let mut text = String::new();
+            for (index, quasi) in template.quasis.iter().enumerate() {
+                // Only a tagged template can hold an invalid escape, which has no cooked text.
+                let cooked = quasi.value.cooked.map(|text| text.display().to_string());
+                text.push_str(&cooked.unwrap_or_default());
+                if let Some(expression) = template.expressions.get(index) {
+                    match piece(expression, scope) {
+                        Some(piece) => text.push_str(&piece),
+                        None => return Value::Null,
+                    }
+                }
+            }
+            match template.expressions.is_empty() {
+                true => Value::String(text),
+                false => tidy(text),
+            }
+        }
+        Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::Addition => {
+            match (piece(&binary.left, scope), piece(&binary.right, scope)) {
+                (Some(left), Some(right)) => tidy(left + &right),
+                _ => Value::Null,
+            }
         }
         Expression::NumericLiteral(number) => serde_json::json!(number.value),
         Expression::BooleanLiteral(boolean) => Value::Bool(boolean.value),
@@ -78,7 +176,7 @@ fn value(expression: &Expression, constants: &BTreeMap<&str, &Expression>) -> Va
                 .map(|element| match element {
                     ArrayExpressionElement::SpreadElement(_)
                     | ArrayExpressionElement::Elision(_) => Value::Null,
-                    element => value(element.to_expression(), constants),
+                    element => value(element.to_expression(), scope),
                 })
                 .collect(),
         ),
@@ -89,24 +187,43 @@ fn value(expression: &Expression, constants: &BTreeMap<&str, &Expression>) -> Va
                 .filter_map(|property| match property {
                     ObjectPropertyKind::ObjectProperty(property) => {
                         let key = property.key.static_name()?.display().to_string();
-                        Some((key, value(&property.value, constants)))
+                        Some((key, value(&property.value, scope)))
                     }
                     ObjectPropertyKind::SpreadProperty(_) => None,
                 })
                 .collect(),
         ),
+        Expression::CallExpression(call) if call.arguments.len() > 1 && joins(&call.callee) => {
+            let pieces: Option<Vec<String>> = call
+                .arguments
+                .iter()
+                .map(|argument| piece(argument.as_expression()?, scope))
+                .collect();
+            pieces.map_or(Value::Null, |pieces| tidy(pieces.join("/")))
+        }
         Expression::CallExpression(call) => match call.arguments.first() {
             Some(argument) if call.arguments.len() == 1 => match argument.as_expression() {
-                Some(argument) => value(argument, constants),
+                Some(argument) => value(argument, scope),
                 None => Value::Null,
             },
             _ => Value::Null,
         },
-        Expression::Identifier(id) => constants
+        Expression::Identifier(id) => scope
+            .constants
             .get(id.name.as_str())
-            .map_or(Value::Null, |init| value(init, constants)),
+            .map_or(Value::Null, |init| value(init, scope)),
         _ => Value::Null,
     }
+}
+
+/// Whether a call joins paths: `path.join`, `path.resolve`, or `join`/`resolve` taken from it.
+fn joins(callee: &Expression) -> bool {
+    let name = match callee {
+        Expression::Identifier(id) => id.name.as_str(),
+        Expression::StaticMemberExpression(member) => member.property.name.as_str(),
+        _ => return false,
+    };
+    ["join", "resolve"].contains(&name)
 }
 
 #[cfg(test)]
@@ -205,12 +322,15 @@ mod tests {
                        j: __dirname - 1,
                        k: path.normalize(__dirname, "x"),
                        l: other.join("a", "b"),
+                       m: __dirname + other,
+                       n: x["join"]("a", "b"),
                    };"#
             ),
             Some(json!({
                 "a": "./src/db/migrations/*.ts", "b": "./src/entity/*.ts",
                 "c": "./src/db/subscriber/*.ts", "d": "db/seeds", "e": "./src", "f": "xy",
-                "g": null, "h": null, "i": null, "j": null, "k": null, "l": "a/b"
+                "g": null, "h": null, "i": null, "j": null, "k": null, "l": "a/b", "m": null,
+                "n": null
             }))
         );
         assert_eq!(

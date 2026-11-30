@@ -3,16 +3,42 @@
 //! imported, so all are production entries. `.sequelizerc` (tool code) can move the folders
 //! (`migrations-path`, `seeders-path`, `models-path`) and the `config`.
 
-use super::{Context, Contribution, Plugin};
+use super::{Context, Contribution, Plugin, folder};
 
 pub struct SequelizeCli;
+
+/// The options of `.sequelizerc` that move a folder, and the folder by default.
+const FOLDERS: &[(&str, &str)] = &[
+    ("migrations-path", "migrations"),
+    ("seeders-path", "seeders"),
+    ("models-path", "models"),
+];
 
 impl Plugin for SequelizeCli {
     fn name(&self) -> &'static str {
         "sequelize-cli"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        let rc = contribution.read(context.root, ".sequelizerc");
+        let config = rc.clone().unwrap_or_default();
+        let mut used = rc.is_some();
+        for (option, default) in FOLDERS {
+            let path = config[option].as_str().unwrap_or(default);
+            used |= context.root.join(path).is_dir();
+            contribution.production.push(folder(path));
+        }
+        // A JavaScript config is loaded by the CLI; JSON is no code.
+        if let Some(path) = config["config"].as_str()
+            && !path.ends_with(".json")
+        {
+            let path = super::normalize(std::path::Path::new(path));
+            contribution.files.push(format!("./{path}"));
+        }
+        if used {
+            contribution.packages.insert(self.name().into());
+        }
+    }
 }
 
 #[cfg(test)]

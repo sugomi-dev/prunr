@@ -311,6 +311,11 @@ pub(super) fn normalize(path: &Path) -> String {
     parts.join("/")
 }
 
+/// The glob of everything in a folder a configuration names (`./db/migrations/**`).
+pub(super) fn folder(path: &str) -> String {
+    format!("{}/**", normalize(Path::new(path)))
+}
+
 /// A path a tool's configuration gives in a build folder (`./build/compiled/test/**`), in the
 /// source it is compiled from: without the build folder and the folders after it that do not
 /// exist (`test/**`). Any other path, as it is, without its leading `./`.

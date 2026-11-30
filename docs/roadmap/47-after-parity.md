@@ -36,6 +36,24 @@ Rodando de novo os 100 projetos do [corpus](23-validation-corpus.md), comparado 
 Os tipos que antes saíam como `unused-export` e agora saem como `unused-type` foram conferidos por
 amostra: são os mesmos achados de antes, com o tipo certo.
 
+### Plugins
+
+Para o que é carregado sem `require` nenhum, e por isso saía como arquivo ou dependência sem uso:
+
+- migrações, seeds e modelos do Knex, do Sequelize CLI e do TypeORM (as entidades e os
+  subscribers do `DataSource`, lido de `new DataSource({...})`);
+- os apps do PM2 (`ecosystem.config.*`), o arquivo que o nodemon roda e os handlers do Serverless;
+- Turborepo, Nx (executores, plugins, `nx:run-commands`), Lerna, GraphQL Codegen e release-it;
+- Docusaurus, Gatsby e Eleventy (configurações, páginas, templates, plugins);
+- Electron e electron-builder, Expo (plugins de configuração) e as configurações do Sentry no
+  Next.js.
+
+O `static_config` passou a ler `path.join`/`path.resolve`, concatenações, `__dirname` e template
+literals, relativos à pasta da configuração. No corpus, só caíram achados (as dependências sem uso
+do TypeORM foram de 20 para 8, as do Jest de 102 para 89), e os que apareceram são de arquivos que
+os plugins passaram a alcançar. Um deles mostrou um erro antigo: um import por alias que não
+resolve saía com o caminho absoluto do alias, e agora sai como o código o escreve.
+
 ### Baseline
 
 O `prunr baseline` gravava todos os achados, ignorando as `rules`, o `ignore` e a severidade que

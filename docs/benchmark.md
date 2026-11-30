@@ -13,94 +13,95 @@ Os 85 projetos em que os dois rodaram, do mais lento para o Knip:
 
 | Projeto | prunr | Knip |
 |---|---|---|
-| webpack | 1,14 s | 6,86 s |
-| date-fns | 0,10 s | 4,75 s |
-| mongoose | 0,03 s | 2,93 s |
-| cli | 0,09 s | 2,88 s |
-| fastify | 0,02 s | 2,74 s |
-| core | 0,02 s | 2,54 s |
-| rollup | 0,33 s | 2,51 s |
-| bullmq | 0,03 s | 2,47 s |
-| agenda | 0,02 s | 2,42 s |
-| node-postgres | 0,02 s | 2,29 s |
-| undici | 0,03 s | 2,22 s |
-| node-redis | 0,04 s | 2,19 s |
-| pino | 0,01 s | 2,18 s |
-| mocha | 0,02 s | 2,18 s |
-| less | 0,02 s | 2,13 s |
-| got | 0,02 s | 2,13 s |
-| handlebars | 0,01 s | 2,11 s |
-| axios | 0,02 s | 2,00 s |
-| sinon | 0,02 s | 2,00 s |
-| commander | 0,02 s | 1,97 s |
-| socket.io | 0,05 s | 1,96 s |
-| cheerio | 0,01 s | 1,96 s |
-| nodemailer | 0,02 s | 1,96 s |
+| webpack | 0,64 s | 6,96 s |
+| date-fns | 0,10 s | 4,74 s |
+| mongoose | 0,03 s | 3,89 s |
+| multer | 0,01 s | 3,24 s |
+| cli | 0,08 s | 2,99 s |
+| fastify | 0,03 s | 2,88 s |
+| rollup | 0,25 s | 2,56 s |
+| core | 0,02 s | 2,55 s |
+| bullmq | 0,04 s | 2,49 s |
+| agenda | 0,02 s | 2,43 s |
+| pino | 0,02 s | 2,39 s |
+| mocha | 0,02 s | 2,31 s |
+| undici | 0,03 s | 2,31 s |
+| node-postgres | 0,05 s | 2,30 s |
+| node-redis | 0,05 s | 2,27 s |
+| handlebars | 0,01 s | 2,14 s |
+| got | 0,02 s | 2,14 s |
+| less | 0,02 s | 2,12 s |
+| sinon | 0,02 s | 2,07 s |
+| dayjs | 0,02 s | 2,02 s |
+| socket.io | 0,06 s | 2,01 s |
+| axios | 0,03 s | 2,00 s |
+| cheerio | 0,01 s | 1,97 s |
+| nodemailer | 0,02 s | 1,94 s |
+| execa | 0,02 s | 1,94 s |
 | jsdom | 0,03 s | 1,94 s |
-| node-mongodb-native | 0,19 s | 1,94 s |
-| execa | 0,02 s | 1,92 s |
+| node-mongodb-native | 0,19 s | 1,91 s |
 | knex | 0,03 s | 1,91 s |
-| node-cron | 0,01 s | 1,86 s |
-| http-proxy-middleware | 0,01 s | 1,86 s |
-| nock | 0,01 s | 1,78 s |
-| postcss | 0,01 s | 1,78 s |
-| bull | 0,01 s | 1,77 s |
-| ramda | 0,02 s | 1,77 s |
-| dayjs | 0,01 s | 1,77 s |
-| express | 0,01 s | 1,75 s |
-| pm2 | 0,03 s | 1,73 s |
+| node-cron | 0,01 s | 1,89 s |
+| http-proxy-middleware | 0,01 s | 1,88 s |
+| commander | 0,02 s | 1,84 s |
+| bull | 0,02 s | 1,81 s |
+| postcss | 0,01 s | 1,76 s |
+| pm2 | 0,03 s | 1,76 s |
+| ramda | 0,03 s | 1,75 s |
+| nock | 0,01 s | 1,70 s |
+| yargs | 0,01 s | 1,70 s |
+| body-parser | 0,01 s | 1,68 s |
+| ioredis | 0,03 s | 1,68 s |
 | marked | 0,01 s | 1,67 s |
-| body-parser | 0,01 s | 1,64 s |
-| ioredis | 0,03 s | 1,64 s |
-| chai | 0,01 s | 1,63 s |
-| lodash | 0,02 s | 1,62 s |
-| yargs | 0,01 s | 1,62 s |
-| superagent | 0,01 s | 1,62 s |
-| node-restify | 0,01 s | 1,61 s |
-| luxon | 0,01 s | 1,61 s |
-| helmet | 0,01 s | 1,61 s |
-| redux | 0,01 s | 1,59 s |
-| node-mysql2 | 0,02 s | 1,57 s |
-| ws | 0,01 s | 1,54 s |
-| nunjucks | 0,02 s | 1,53 s |
-| moment | 0,02 s | 1,53 s |
-| node-fetch | 0,01 s | 1,52 s |
-| winston | 0,01 s | 1,52 s |
-| joi | 0,01 s | 1,52 s |
-| node-semver | 0,01 s | 1,52 s |
-| hapi | 0,01 s | 1,51 s |
-| multer | 0,01 s | 1,49 s |
-| ajv | 0,01 s | 1,47 s |
-| node-red | 0,02 s | 1,46 s |
-| nodemon | 0,01 s | 1,46 s |
-| chalk | 0,01 s | 1,46 s |
-| validator | 0,01 s | 1,45 s |
-| koa | 0,01 s | 1,43 s |
-| uuid | 0,01 s | 1,42 s |
-| node-jsonwebtoken | 0,01 s | 1,41 s |
-| supertest | 0,01 s | 1,40 s |
-| nyc | 0,01 s | 1,39 s |
-| debug | 0,01 s | 1,39 s |
-| path-to-regexp | 0,01 s | 1,38 s |
+| lodash | 0,02 s | 1,65 s |
+| superagent | 0,02 s | 1,62 s |
+| chai | 0,01 s | 1,61 s |
+| node-mysql2 | 0,02 s | 1,60 s |
+| node-fetch | 0,01 s | 1,59 s |
+| ws | 0,01 s | 1,59 s |
+| luxon | 0,01 s | 1,57 s |
+| redux | 0,01 s | 1,57 s |
+| express | 0,01 s | 1,57 s |
+| node-restify | 0,01 s | 1,56 s |
+| winston | 0,01 s | 1,53 s |
+| path-to-regexp | 0,01 s | 1,52 s |
+| helmet | 0,01 s | 1,51 s |
+| moment | 0,03 s | 1,50 s |
+| joi | 0,01 s | 1,50 s |
+| node-semver | 0,01 s | 1,48 s |
+| dotenv | 0,01 s | 1,48 s |
+| ajv | 0,02 s | 1,48 s |
+| node-jsonwebtoken | 0,01 s | 1,44 s |
+| chalk | 0,01 s | 1,44 s |
+| nunjucks | 0,02 s | 1,43 s |
+| node-red | 0,02 s | 1,43 s |
+| nodemon | 0,01 s | 1,42 s |
+| validator | 0,01 s | 1,42 s |
+| uuid | 0,01 s | 1,41 s |
+| koa | 0,02 s | 1,41 s |
+| node-http-proxy | 0,01 s | 1,41 s |
+| gulp | 0,01 s | 1,41 s |
+| hapi | 0,01 s | 1,40 s |
+| mysql | 0,01 s | 1,40 s |
+| supertest | 0,01 s | 1,38 s |
+| json-server | 0,01 s | 1,38 s |
+| debug | 0,01 s | 1,38 s |
+| node-schedule | 0,01 s | 1,38 s |
+| nyc | 0,01 s | 1,36 s |
 | session | 0,01 s | 1,36 s |
-| mysql | 0,01 s | 1,36 s |
-| gulp | 0,01 s | 1,36 s |
-| morgan | 0,01 s | 1,36 s |
-| node-schedule | 0,01 s | 1,35 s |
-| ejs | 0,01 s | 1,35 s |
-| node-bunyan | 0,01 s | 1,34 s |
-| node-http-proxy | 0,01 s | 1,33 s |
-| json-server | 0,01 s | 1,32 s |
-| dotenv | 0,01 s | 1,32 s |
+| morgan | 0,01 s | 1,35 s |
+| ejs | 0,01 s | 1,33 s |
 | node-glob | 0,01 s | 1,32 s |
-| log4js-node | 0,01 s | 1,31 s |
 | cors | 0,01 s | 1,31 s |
-| passport | 0,01 s | 1,29 s |
-| nanoid | 0,01 s | 1,29 s |
-| grunt | 0,01 s | 1,23 s |
+| grunt | 0,01 s | 1,29 s |
+| log4js-node | 0,01 s | 1,29 s |
+| node-bunyan | 0,01 s | 1,28 s |
+| passport | 0,01 s | 1,27 s |
+| nanoid | 0,01 s | 1,23 s |
 
-O webpack tem mais de 24 mil arquivos-fonte. Num monorepo privado de 13 mil arquivos, fora do
-corpus, o check leva 0,6 s.
+O webpack tem mais de 24 mil arquivos-fonte; percorrer o repositório uma vez só, em vez de quatro,
+levou o check dele de 1,14 s para 0,64 s ([item 10](roadmap/10-performance.md)). Somando os 85
+projetos, o prunr leva 2,6 s e o Knip, 158 s (medianas de 0,014 s e 1,61 s).
 
 ## Onde só um dos dois roda
 
@@ -116,9 +117,14 @@ Nos 85 projetos em que os dois rodaram, somando todos:
 
 | | Os dois | Só o prunr | Só o Knip |
 |---|---|---|---|
-| Arquivos sem uso | 20.951 | 840 | 26.039 |
-| Exports sem uso | 193 | 104 | 5.983 |
-| Dependências sem uso | 511 | 135 | 455 |
+| Arquivos sem uso | 20.951 | 838 | 26.039 |
+| Exports sem uso | 175 | 92 | 6.001 |
+| Dependências sem uso | 492 | 112 | 474 |
+
+Desde a 0.7.0, os tipos e interfaces sem uso saem como `unused-type`, e o harness compara só os
+`unused-export` com os exports do Knip: por isso a coluna dos dois caiu de 193 para 175 e a do
+prunr de 104 para 92. Com os plugins de migrações, ORMs, gerenciadores de processo, ferramentas de
+monorepo e geradores de site, as dependências que só o prunr aponta caíram de 135 para 112.
 
 Com a fase 2 (plugin de TypeScript, componentes `.vue`/`.svelte`/`.astro`/`.mdx`, as
 configurações das ferramentas e os frameworks), as dependências que só o prunr apontava caíram
@@ -136,6 +142,10 @@ Os achados que a fase 3 trouxe ficam fora dessa comparação (o harness compara 
 dependências). No corpus: 10 `unused-enum-member` (os mapas de eventos do MQTT e do Redis no
 nest), 13 `duplicate-export`, 9 `missing-binary` e nenhum `unused-class-member`, que só vale
 para aplicações e o corpus é de bibliotecas publicadas.
+
+Os da fase 4, também fora da comparação: 91 `unused-type`, 7 `optional-peer-import` (eram 89 antes
+da triagem: imports só de tipos, dentro de `try` ou carregados sob demanda não contam mais), nenhum
+`unused-catalog-entry` e 8 `unused-class-member`. A triagem está no [item 47 do roadmap](roadmap/47-after-parity.md).
 
 ### O que só o Knip aponta
 

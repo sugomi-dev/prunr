@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "main": "src/index.ts",
   "types": "types.d.ts",
+  "scripts": {
+    "build": "node scripts/build.js"
+  },
   "dependencies": {
     "chalk": "^5.3.0"
   },

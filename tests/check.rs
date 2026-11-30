@@ -2133,10 +2133,11 @@ fn strict_mode_holds_each_package_to_its_own_dependencies() {
         prunr("strict-mode", &["check", "--production"]).stdout,
         "No findings.\n"
     );
-    // Installed alone, a package has only its own `dependencies` and peers: not the root's, not
-    // its `devDependencies` (a peer also there is fine). An import of types only is gone once
-    // compiled, unless the declarations the package publishes have it. A required peer nothing
-    // uses is unused.
+    // Installed alone, a package has only its own `dependencies` and peers: not the root's, and
+    // what it publishes not its `devDependencies` either (a peer also there is fine; its build
+    // scripts run where they are installed). An import of types only is gone once compiled,
+    // unless the declarations the package publishes have it. A required peer nothing uses is
+    // unused.
     let run = prunr("strict-mode", &["check", "--strict"]);
     assert_eq!(run.code, 1);
     assert_eq!(

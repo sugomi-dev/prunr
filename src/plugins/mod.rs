@@ -14,6 +14,7 @@ mod angular;
 mod astro;
 mod chartjs_node_canvas;
 mod compile;
+mod custom_elements;
 mod docusaurus;
 mod drizzle;
 mod electron;
@@ -44,6 +45,7 @@ mod sentry;
 mod sequelize;
 mod serverless;
 mod static_config;
+mod stencil;
 mod svelte;
 mod sveltekit;
 mod tools;
@@ -179,6 +181,9 @@ pub struct Contribution {
     /// that the strings under `key`, in a call of what the library exports, are packages it
     /// loads (`new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-x"] } })`).
     pub loaded_by_name: Vec<(String, String)>,
+    /// Decorators that register the exported class they decorate with a framework, which uses
+    /// it without an import: `(library, decorator)` (`("lit", "customElement")`).
+    pub registering: Vec<(String, String)>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -327,6 +332,10 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &nitro::Nitro,
     &wxt::Wxt,
     &nuxt_i18n::NuxtI18n,
+    &custom_elements::LIT,
+    &custom_elements::FAST,
+    &custom_elements::CATALYST,
+    &stencil::Stencil,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -680,6 +689,10 @@ mod tests {
                 "nitropack",
                 "wxt",
                 "@nuxtjs/i18n",
+                "lit",
+                "@microsoft/fast-element",
+                "@github/catalyst",
+                "@stencil/core",
             ]
         );
     }

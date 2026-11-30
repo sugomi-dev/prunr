@@ -169,6 +169,16 @@ pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
     .unwrap_or_default()
 }
 
+/// The value of a top-level constant of a file, exported or not, as JSON: Stencil's
+/// `export const config: Config = { ... }`. `None` without such a constant or file.
+pub fn constant(source: &str, path: &Path, name: &str) -> Option<Value> {
+    parse(source, path, |_, scope| {
+        let init = scope.constants.get(name)?;
+        Some(value(init, scope))
+    })
+    .flatten()
+}
+
 /// The first argument of each call, anywhere in a file, of a function it imports that `wanted`
 /// accepts by its specifier and imported name (`default` for a default import), as JSON: the
 /// options of `Pages({ dirs: "src/views" })` in a `vite.config.ts` that imports `Pages` from
@@ -436,6 +446,16 @@ mod tests {
             ),
             Some(json!({ "m": "./db" }))
         );
+    }
+
+    #[test]
+    fn a_constant_is_read_by_its_name() {
+        let source = "export const config = { a: [1] }; const other = 'b';";
+        let read = |name: &str| constant(source, Path::new("stencil.config.ts"), name);
+        assert_eq!(read("config"), Some(json!({ "a": [1.0] })));
+        assert_eq!(read("other"), Some(json!("b")));
+        assert_eq!(read("missing"), None);
+        assert_eq!(constant("const (", Path::new("x.ts"), "x"), None);
     }
 
     #[test]

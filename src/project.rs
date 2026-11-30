@@ -74,6 +74,8 @@ pub struct Workspace {
 #[derive(Debug, Default)]
 pub struct File {
     pub facts: Facts,
+    /// The exports a framework registers by their decorator (a custom element): used.
+    pub registered: BTreeSet<Vec<String>>,
     /// Requires that point to project files.
     pub edges: Vec<Edge>,
     /// Packages the file requires.
@@ -1019,6 +1021,17 @@ impl Project {
                         });
                     }
                 }
+                // Exported classes a framework registers by their decorator.
+                let registering = &contributions[workspace_index(&dir_names, id)].registering;
+                file.registered = facts
+                    .decorated
+                    .iter()
+                    .filter(|(_, specifier, name)| {
+                        let library = crate::resolve::package_name(specifier);
+                        registering.iter().any(|(l, d)| l == library && d == name)
+                    })
+                    .map(|(export, ..)| export.clone())
+                    .collect();
                 // Packages a library requires by the names passed to it.
                 let loaded = &contributions[workspace_index(&dir_names, id)].loaded_by_name;
                 for (specifier, key, value) in &facts.call_strings {

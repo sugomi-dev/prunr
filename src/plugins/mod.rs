@@ -243,6 +243,8 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &pm2::Pm2,
     &nodemon::Nodemon,
     &serverless::Serverless,
+    &nx::Nx,
+    &graphql_codegen::GraphqlCodegen,
     &postcss::PostCss,
     &vite::Vite,
     &react::React,
@@ -283,6 +285,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::CHANGESETS,
     &tools::SEMANTIC_RELEASE,
     &tools::LEFTHOOK,
+    &tools::TURBO,
+    &tools::LERNA,
+    &tools::RELEASE_IT,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by

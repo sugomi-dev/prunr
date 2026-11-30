@@ -56,6 +56,9 @@ pub struct Key {
     /// `@babel/preset-env`). Empty for full names.
     pub prefix: &'static str,
     pub scoped_prefix: &'static str,
+    /// Whether the packages are the keys of an object (release-it's
+    /// `plugins: { "@release-it/bumper": { ... } }`).
+    pub object_keys: bool,
 }
 
 const fn key(name: &'static str, prefix: &'static str, scoped_prefix: &'static str) -> Key {
@@ -63,6 +66,7 @@ const fn key(name: &'static str, prefix: &'static str, scoped_prefix: &'static s
         name,
         prefix,
         scoped_prefix,
+        object_keys: false,
     }
 }
 
@@ -420,6 +424,38 @@ pub const LEFTHOOK: Tool = Tool {
     ..BASE
 };
 
+pub const TURBO: Tool = Tool {
+    name: "turbo",
+    configs: &["turbo.json", "turbo.jsonc"],
+    ..BASE
+};
+
+pub const LERNA: Tool = Tool {
+    name: "lerna",
+    configs: &["lerna.json"],
+    ..BASE
+};
+
+pub const RELEASE_IT: Tool = Tool {
+    name: "release-it",
+    configs: &[
+        ".release-it.json",
+        ".release-it.js",
+        ".release-it.cjs",
+        ".release-it.mjs",
+        ".release-it.ts",
+        ".release-it.yaml",
+        ".release-it.yml",
+    ],
+    manifest_key: "release-it",
+    keys: &[Key {
+        object_keys: true,
+        ..key("plugins", "", "")
+    }],
+    command_keys: &["hooks"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -494,7 +530,13 @@ impl Tool {
             Value::Object(object) => {
                 for (name, value) in object {
                     if let Some(key) = self.keys.iter().find(|key| key.name == name) {
-                        for item in named(value) {
+                        let items = match (key.object_keys, value) {
+                            (true, Value::Object(object)) => {
+                                object.keys().map(String::as_str).collect()
+                            }
+                            _ => named(value),
+                        };
+                        for item in items {
                             contribution.packages.extend(expand(item, key, context));
                         }
                     }
@@ -744,7 +786,7 @@ mod tests {
                 "turbo",
             ])
         );
-        assert_eq!(found.scripts, strings(&["auto-changelog -p", "npm test"]));
+        assert_eq!(found.scripts, strings(&["npm test", "auto-changelog -p"]));
     }
 
     #[test]

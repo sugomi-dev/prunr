@@ -264,7 +264,7 @@ pub fn markdown(
 }
 
 /// Where a finding is: its file and, when it has one, its line.
-fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
+pub(crate) fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
     let facts = |file: &String| &project.files[file].facts;
     let manifest = |package: &str, workspace: &Option<String>| {
         let file = manifest_path(workspace);

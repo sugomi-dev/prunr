@@ -229,6 +229,7 @@ pub(crate) struct Analysis {
     pub config: Config,
     pub project: Project,
     pub production: BTreeSet<FileId>,
+    pub tests: BTreeSet<FileId>,
     pub findings: Vec<Finding>,
     pub known: Vec<Finding>,
 }
@@ -250,6 +251,7 @@ pub(crate) fn analysis(root: &Path, kinds: &Kinds) -> Result<Analysis, String> {
         config,
         project,
         production,
+        tests,
         findings,
         known,
     })
@@ -263,6 +265,7 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         production,
         mut findings,
         mut known,
+        ..
     } = analysis(root, &options.kinds)?;
     if options.production {
         let keep = crate::checks::in_production(&project, &production);

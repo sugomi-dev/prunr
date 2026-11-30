@@ -488,7 +488,8 @@ mod tests {
         ]);
         let root = crate::resolve::canonical(dir.path());
         let (client, handle) = start(Path::new("/"), json!({ "rootUri": uri(&root) }));
-        // The range covers the name of the finding, or the line of a finding without one.
+        // The range covers the name of the finding. An unused file is the whole file, marked
+        // unnecessary, so the editor fades it instead of underlining its first line.
         assert_eq!(
             published(&client, &root, 3),
             [
@@ -505,8 +506,9 @@ mod tests {
                 (
                     "b.js".into(),
                     json!([{
-                        "range": { "start": { "line": 0, "character": 2 }, "end": { "line": 0, "character": 16 } },
+                        "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 1, "character": 0 } },
                         "severity": 1,
+                        "tags": [1],
                         "code": "unused-file",
                         "source": "prunr",
                         "message": "b.js"

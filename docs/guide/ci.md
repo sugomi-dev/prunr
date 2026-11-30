@@ -93,6 +93,14 @@ atuais nesse arquivo (versione-o). A partir daí:
 Cada entrada é identificada pelo tipo, arquivo e símbolo (ou pacote, ou ciclo), sem número de
 linha: mover código não invalida o baseline. No JSON, as entradas obsoletas vêm em `"stale"`.
 
+O baseline grava só o que o check reportaria como erro: respeita as `rules` (um tipo `off` ou
+`warn` fica de fora) e o `ignore` do `prunr.json`.
+
+Ao atualizar o prunr, um tipo de achado novo ou reclassificado pede um `prunr baseline` de novo.
+A partir da 0.7.0, um `type` ou `interface` exportado sem uso sai como `unused-type`, e não mais
+como `unused-export`: as entradas antigas viram `stale-baseline` e os
+mesmos achados aparecem como novos até o baseline ser regravado.
+
 ### Um tipo de achado de cada vez
 
 Outro caminho é ligar os tipos aos poucos. Nas `rules` do `prunr.json`, `"warn"` mostra um tipo

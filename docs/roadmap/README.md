@@ -49,6 +49,10 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 44. [Language server](44-language-server.md)
 - [x] 45. [Guia em inglês e migração do Knip](45-english-guide.md)
 - [x] 46. [O resto da paridade com o Knip](46-knip-parity-rest.md)
+- [x] 10. [Performance](10-performance.md)
+- [x] 13. [`prunr fix --test-only`](13-fix-test-only.md)
+- [x] 22. [Um pacote de cada vez num monorepo grande](22-one-package-at-a-time.md)
+- [x] 47. [Depois da paridade: corpus, editor e adoção](47-after-parity.md)
 
 ## Fase 1: credibilidade (concluída)
 
@@ -105,12 +109,6 @@ O que quem migra do Knip sente falta, para a troca não custar configuração ne
 - [x] O guia em inglês e a página de migração do Knip ([45](45-english-guide.md)).
 - [x] Peers opcionais, exports usados no próprio arquivo, opções por pacote, `fix --format` e a
   extensão do VS Code ([46](46-knip-parity-rest.md)).
-
-## Depois
-
-- [ ] 10. [Performance](10-performance.md)
-- [ ] 13. [`prunr fix --test-only`](13-fix-test-only.md)
-- [ ] 22. [Um pacote de cada vez num monorepo grande](22-one-package-at-a-time.md)
 
 ## Decidido não fazer
 

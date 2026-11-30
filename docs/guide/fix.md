@@ -29,10 +29,31 @@ ignorado não é tocado.
 O fix não toca no que exige uma decisão:
 
 - achados do baseline;
-- o que só os testes usam (apagar quebraria os testes);
+- o que só os testes usam, sem `--test-only` (apagar quebraria os testes);
 - `missing-dependency`, `circular-import`, `unresolved-require` e `unused-catalog-entry`;
 - exports que não dá para tirar sem mexer em outro código (`export const a = 1, b = 2` com só um
   dos nomes sem uso, um `export default` com efeito colateral).
+
+## O que só os testes usam: `--test-only`
+
+Um arquivo ou export que só os testes usam é código morto em produção, mas apagá-lo quebra os
+testes que o importam. `prunr fix --test-only` apaga esse código também, nunca edita nem apaga
+testes, e lista cada import de teste que ficou sem alvo, com arquivo e linha, para quem revisa
+decidir o que fazer com o teste:
+
+```
+$ prunr fix --test-only
+fixed unused-file           src/shutdown.js (only tests use it)
+fixed unused-export         src/math.js: mul (only tests use it)
+
+tests to review, the imports they lost:
+  test/math.test.js:1: mul from src/math.js
+  test/shutdown.test.js:2: src/shutdown.js
+```
+
+Com `--dry-run`, a lista diz os imports que os testes perderiam. Revise cada um: às vezes o
+achado é um bug, como um desligamento gracioso que nunca foi ligado à aplicação, e o certo é
+ligá-lo, não apagá-lo.
 
 Um import removido inteiro deixa de rodar o módulo: se ele era importado só pelo efeito
 colateral, reponha como `import "./x"`. Revise o diff antes de fazer commit.

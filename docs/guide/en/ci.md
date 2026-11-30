@@ -92,6 +92,14 @@ findings in that file (commit it). From then on:
 Each entry is identified by type, file and symbol (or package, or cycle), with no line number:
 moving code does not invalidate the baseline. In the JSON, stale entries come in `"stale"`.
 
+The baseline records only what the check would report as an error: it follows the `rules` (a kind
+that is `off` or `warn` is left out) and the `ignore` of `prunr.json`.
+
+When you upgrade prunr, a new or reclassified kind of finding calls for running `prunr baseline`
+again. From 0.7.0 on, an unused exported `type` or `interface` is reported as `unused-type`, no
+longer as `unused-export`: the old entries become `stale-baseline` and the same findings show up as
+new until the baseline is written again.
+
 ### One kind of finding at a time
 
 Another way is to turn the kinds on gradually. In the `rules` of `prunr.json`, `"warn"` shows a

@@ -12,10 +12,18 @@ segura e deixa a decisão com quem revisa.
   [item 12](12-fix-removes-declarations.md)) e lista, por arquivo de teste, os imports que
   ficaram quebrados.
 - Não apaga nem edita testes.
-- Fica para quando o padrão aparecer em outro projeto além do de referência: lá, um desses
-  achados era um bug (um desligamento gracioso que nunca foi ligado), e apagar teria escondido.
+- No projeto de referência, um desses achados era um bug (um desligamento gracioso que nunca foi
+  ligado), e apagar teria escondido: por isso a lista de testes a revisar, e o guia pede para
+  conferir cada item antes de apagar o teste.
+
+## Feito
+
+`prunr fix --test-only` trata os achados `(only tests use it)` como os outros e, a cada rodada,
+antes de mudar os arquivos, anota cada import que perde o alvo: o de um arquivo apagado e o de um
+export removido que o arquivo usa. No fim, imprime a lista (`tests to review, the imports they
+lost:`) com `arquivo:linha`; com `--dry-run`, a dos imports que os testes perderiam.
 
 ## Critérios de aceite
 
-- [ ] A lista de testes a revisar aponta arquivo e linha de cada import quebrado.
-- [ ] Sem `--test-only`, o fix continua sem tocar no que só os testes usam.
+- [x] A lista de testes a revisar aponta arquivo e linha de cada import quebrado.
+- [x] Sem `--test-only`, o fix continua sem tocar no que só os testes usam.

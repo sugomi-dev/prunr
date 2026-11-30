@@ -13,8 +13,16 @@ uma vez: olhar um pacote, resolver, passar ao próximo.
 - Um resumo com a contagem por tipo de achado e por pacote, para escolher por onde começar.
 - Complementa o baseline, que já permite adotar sem resolver tudo.
 
+## Feito
+
+- `prunr check --workspace <pasta>` (`.` para a raiz) filtra os achados e o baseline pelo pacote de
+  cada achado: o do arquivo, o do `package.json` de uma dependência, o do primeiro arquivo de um
+  ciclo; as entradas de catálogo são da raiz. Uma pasta que não é pacote do repositório é erro.
+- `prunr check --summary` é um formato de saída: a contagem por tipo, na ordem dos tipos, e por
+  pacote, e o mesmo total de erros e avisos da saída completa.
+
 ## Critérios de aceite
 
-- [ ] Numa fixture de monorepo, `--workspace` mostra só os achados do pacote, e um export usado
+- [x] Numa fixture de monorepo, `--workspace` mostra só os achados do pacote, e um export usado
   por outro pacote continua vivo.
-- [ ] O resumo soma o mesmo que a saída completa.
+- [x] O resumo soma o mesmo que a saída completa.

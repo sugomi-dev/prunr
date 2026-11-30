@@ -89,6 +89,9 @@ For each item in the "not translated" line:
   `// prunr-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
 - a negated `entry` pattern (`!src/gen/**`): there is no exclusion; list the entries you want
   instead.
+- an `entry` of files prunr does not read (`src/styles/*.scss`): Knip compiles stylesheets to find
+  their imports; prunr reads the imports of the stylesheets your code imports, and an entry of them
+  would match no source file.
 - `rules.<name>`: an issue type with no finding in prunr, or a
   severity that is not `error`, `warn` or `off`. The `rules` of a package in `workspaces` are
   listed as `workspaces.<folder>.rules`: in prunr, `rules` apply to the whole repository.

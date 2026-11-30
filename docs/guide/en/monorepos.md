@@ -50,3 +50,19 @@ folder, with paths relative to it:
 
 The ignored dependencies of a package apply only in it: those in the root's `dependencies.ignore`
 apply in all of them.
+
+## One package at a time
+
+In a monorepo with thousands of findings, you can work through them package by package:
+
+```sh
+prunr check --summary                      # how many findings of each kind, in each package
+prunr check --workspace packages/api       # only the findings of packages/api
+prunr check --workspace .                  # only those of the root package
+```
+
+`--summary` counts the findings by kind and by package (`.` is the root package) and ends with the
+same total of errors and warnings as the full output. `--workspace <folder>` still analyzes the
+whole repository, because an export is only dead if no package uses it, but shows only the
+findings of that package, and only those count for the exit code. They combine with each other,
+with `--include`/`--exclude`, with `--production` and with the baseline.

@@ -18,7 +18,7 @@ todas as verificações sobre esse mesmo grafo.
 | `missing-dependency` | O arquivo importa um pacote que nenhum `package.json` acima dele declara: o do pacote, o da raiz, ou um aninhado com dependências próprias (um harness de testes em `tests/smoke/package.json`), como o Node procura em cada pasta acima do arquivo. Os módulos nativos do Node (`fs`, `node:fs`) e do Bun (`bun`, `bun:test`), os especificadores com esquema (`data:...`, `virtual:...`) e os pacotes que o repositório versiona em `node_modules` (um helper em `test/node_modules/`) não contam. |
 | `missing-binary` | Um script do `package.json` roda um binário (`eslint`, `c8`) que só um pacote não declarado fornece: ele está em `node_modules` como dependência de outro pacote, e pode sumir com ele. O comando que nenhum pacote instalado fornece é do sistema (`git`, `docker`) e não conta, nem o que um runner baixa (`npx x`, `pnpm dlx x`). Precisa das dependências instaladas. |
 | `unused-catalog-entry` | Uma entrada do `catalog:` (ou de um catálogo nomeado em `catalogs:`) do `pnpm-workspace.yaml` que nenhum `package.json` do repositório pega com `"catalog:"`, `"catalog:default"` ou `"catalog:<nome>"`, em nenhum campo de dependências. Sai como `lodash`, ou `react (catalog legacy)` num catálogo nomeado, na linha da entrada no `pnpm-workspace.yaml`. O `--production` deixa de fora. |
-| `optional-peer-import` | Aviso: código de produção importa um pacote que o `package.json` declara só como peer opcional (`peerDependenciesMeta`), e não em `dependencies`: quem instala o pacote pode não tê-lo. Sai como `src/index.js: pg, an optional peer dependency`, na linha do import. Um import protegido (`try { require("pg") } catch {}`) também é reportado: desligue com `rules` se for o caso. |
+| `optional-peer-import` | Aviso: código de produção importa um pacote que o `package.json` declara só como peer opcional (`peerDependenciesMeta`), e não em `dependencies`: quem instala o pacote pode não tê-lo. Sai como `src/index.js: pg, an optional peer dependency`, na linha do import. Só conta o import que carrega o pacote junto com o arquivo: um `require` dentro de um `try` ou de uma função, um `import()` e um import só de tipos são o jeito normal de usar um peer opcional, e não são reportados. |
 | `circular-import` | Há um ciclo de `require` ou `import`. Cada grupo de arquivos em ciclo é reportado uma vez, pelo caminho mais curto. Imports só de tipo (`import type`) não contam: somem na compilação. |
 | `unparsed-file` | **Aviso:** um arquivo que o grafo alcança não faz parse (um erro de sintaxe, ou uma sintaxe que o prunr não lê, como Flow). O que ele importa e exporta fica desconhecido, então o resto do grafo pode estar incompleto. Não falha o check. Um arquivo quebrado que nada alcança (uma fixture de teste com erro de propósito) é só `unused-file`. |
 | `unresolved-require` | **Aviso:** um `require` com caminho dinâmico (`require(nome)`), com um padrão que não alcança nenhum arquivo ou que aponta para um arquivo que não existe. Não falha o check. |
@@ -105,8 +105,12 @@ arquivos de `handlers/` (cada `${...}` vale um trecho sem `/`, e uma pasta vale 
 
 ## ESM e TypeScript
 
-Arquivos `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts` e `.tsx` entram no mesmo grafo
-(arquivos `.d.ts` ficam de fora). Um arquivo ESM pode importar um CommonJS e vice-versa:
+Arquivos `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts` e `.tsx` entram no mesmo grafo.
+Arquivos `.d.ts` ficam de fora, menos os que um pacote publica escritos à mão: o `src/index.d.ts`
+de um `"types": "./lib/index.d.ts"` (no campo `types` ou na condição `types` do `exports`) é
+entrada, e o que ele exporta ou reexporta é a interface do pacote. Os imports dele são só de
+tipos, e um que não resolve (uma pasta de build) não é reportado. Um arquivo ESM pode importar um
+CommonJS e vice-versa:
 
 - O `default` importado de um arquivo CommonJS é o `module.exports`, como no Node.
 - `import`, `import type`, `import()` com caminho estático, `import x = require()`, `export`,

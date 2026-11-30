@@ -15,6 +15,13 @@ client shows the findings as diagnostics. In VS Code, a small extension only sta
   findings is cleared.
 - **When it cannot run:** a missing or invalid `prunr.json` becomes a message in the editor window
   (`prunr: ...`), instead of diagnostics.
+- **Quick fixes:** on a finding's line, the editor offers "Fix with prunr", which does what
+  `prunr fix` would do with that finding alone (removes the export or the import, deletes the file,
+  edits `package.json`), and, for an unused export, type or file, ignoring it with a
+  `prunr-ignore-next-line` or `prunr-ignore-file` comment. What only tests use has no fix, as in
+  `prunr fix`.
+- **On hover:** over a reported file, export or dependency, it shows what `prunr why` says about
+  it: who uses it, or that nobody does.
 
 The project root is the folder the editor opened (its `rootUri`, or the first workspace folder);
 with none, the folder the server was started in. It needs the `prunr.json`.
@@ -25,9 +32,10 @@ point: adjust the file types and the command to your project.
 ## VS Code
 
 The extension in [`editors/vscode`](../../../editors/vscode/) only starts `prunr lsp` in a
-workspace with a `prunr.json`. It is not on the Marketplace yet: build the `.vsix` with
-`npx vsce package` in that folder and install it with "Extensions: Install from VSIX...". The
-`prunr.path` setting points to a binary; empty, it runs the project's prunr with `npx`.
+workspace with a `prunr.json`. Each release attaches `prunr.vsix` to its
+[release page](https://github.com/sugomi-dev/prunr/releases): install it with "Extensions: Install
+from VSIX...". The `prunr.path` setting points to a binary; empty, it runs the project's prunr with
+`npx`.
 
 ## Neovim
 

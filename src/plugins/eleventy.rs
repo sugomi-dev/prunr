@@ -6,12 +6,24 @@ use super::{Context, Contribution, Plugin};
 
 pub struct Eleventy;
 
+/// What Eleventy loads by convention.
+const ENTRIES: &[&str] = &[
+    ".eleventy.*",
+    "eleventy.config.*",
+    "**/*.11ty.*",
+    "**/_data/**",
+];
+
 impl Plugin for Eleventy {
     fn name(&self) -> &'static str {
         "@11ty/eleventy"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, _context: &Context, contribution: &mut Contribution) {
+        contribution
+            .production
+            .extend(ENTRIES.iter().map(|glob| glob.to_string()));
+    }
 }
 
 #[cfg(test)]

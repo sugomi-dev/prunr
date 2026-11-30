@@ -3,16 +3,57 @@
 //! `plugins` of `gatsby-config` name packages (`"gatsby-plugin-image"`, or `{ resolve: ... }`),
 //! or a local plugin in `plugins/<name>/`, whose API files are entries too.
 
-use super::{Context, Contribution, Plugin};
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::{CONFIG_EXTENSIONS, Context, Contribution, Plugin};
 
 pub struct Gatsby;
+
+/// What Gatsby loads by convention.
+const ENTRIES: &[&str] = &[
+    "gatsby-config.*",
+    "gatsby-node.*",
+    "gatsby-browser.*",
+    "gatsby-ssr.*",
+    "src/pages/**",
+    "src/templates/**",
+    "src/api/**",
+    "src/html.*",
+];
 
 impl Plugin for Gatsby {
     fn name(&self) -> &'static str {
         "gatsby"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        contribution
+            .production
+            .extend(ENTRIES.iter().map(|glob| glob.to_string()));
+        contribution.production_packages.insert("react-dom".into());
+        let config = CONFIG_EXTENSIONS.iter().find_map(|extension| {
+            let name = format!("gatsby-config.{extension}");
+            let source = std::fs::read_to_string(context.root.join(&name)).ok()?;
+            super::static_config(&source, Path::new(&name))
+        });
+        let Some(Value::Array(plugins)) = config.map(|config| config["plugins"].clone()) else {
+            return;
+        };
+        for plugin in &plugins {
+            let Some(name) = plugin.as_str().or_else(|| plugin["resolve"].as_str()) else {
+                continue;
+            };
+            let local = format!("plugins/{name}");
+            if context.root.join(&local).is_dir() {
+                contribution.production.push(format!("{local}/gatsby-*"));
+            } else {
+                let package = crate::resolve::package_name(name).to_string();
+                contribution.production_packages.insert(package);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -59,5 +100,13 @@ mod tests {
                 "react-dom"
             ])
         );
+    }
+
+    #[test]
+    fn without_a_config_only_the_conventions() {
+        let dir = project(&[]);
+        let found = setup(dir.path(), &declared(&["gatsby"]), &json!({}));
+        assert_eq!(found.production.len(), 8);
+        assert_eq!(found.production_packages, declared(&["react-dom"]));
     }
 }

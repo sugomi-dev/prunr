@@ -31,9 +31,10 @@ point: adjust the file types and the command to your project.
 
 ## VS Code
 
-The extension in [`editors/vscode`](../../../editors/vscode/) only starts `prunr lsp` in a
-workspace with a `prunr.json`. Each release attaches `prunr.vsix` to its
-[release page](https://github.com/sugomi-dev/prunr/releases): install it with "Extensions: Install
+Install the [prunr](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr)
+extension from the Marketplace (`ext install sugomi-dev.prunr`). It only starts `prunr lsp` in a
+workspace with a `prunr.json`. Each release also attaches `prunr.vsix` to its
+[release page](https://github.com/sugomi-dev/prunr/releases), to install with "Extensions: Install
 from VSIX...". The `prunr.path` setting points to a binary; empty, it runs the project's prunr with
 `npx`.
 

@@ -31,10 +31,12 @@ partida: ajuste os tipos de arquivo e o comando ao seu projeto.
 
 ## VS Code
 
-A extensão em [`editors/vscode`](../../editors/vscode/) só inicia o `prunr lsp` num workspace com
-`prunr.json`. Cada release anexa o `prunr.vsix` à [página da release](https://github.com/sugomi-dev/prunr/releases):
-instale com "Extensions: Install from VSIX...". A configuração `prunr.path` aponta para um
-binário; vazia, roda o prunr do projeto com `npx`.
+Instale a extensão [prunr](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr)
+do Marketplace (`ext install sugomi-dev.prunr`). Ela só inicia o `prunr lsp` num workspace com
+`prunr.json`. Cada release também anexa o `prunr.vsix` à
+[página da release](https://github.com/sugomi-dev/prunr/releases), para instalar com "Extensions:
+Install from VSIX...". A configuração `prunr.path` aponta para um binário; vazia, roda o prunr do
+projeto com `npx`.
 
 ## Neovim
 

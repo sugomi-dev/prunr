@@ -183,7 +183,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `--workspace` | No equivalent: the whole repository is checked |
 | `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
 | `--cache`, `--watch` | No equivalent |
-| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a VS Code extension in `editors/vscode`, not on the Marketplace yet ([Editors](editors.md)) |
+| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr) ([Editors](editors.md)) |
 
 ### Issue types
 

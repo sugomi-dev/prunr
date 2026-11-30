@@ -12,12 +12,15 @@ use serde_json::Value;
 
 mod angular;
 mod astro;
+mod buf;
 mod chartjs_node_canvas;
 mod compile;
+mod content_mapper;
 mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod esbuild;
 mod expo;
 mod gatsby;
 mod graphql_codegen;
@@ -33,8 +36,10 @@ mod nx;
 mod playwright;
 mod pm2;
 mod postcss;
+mod preconstruct;
 mod react;
 mod react_router;
+mod relay;
 mod runners;
 mod sentry;
 mod sequelize;
@@ -42,9 +47,12 @@ mod serverless;
 mod static_config;
 mod svelte;
 mod sveltekit;
+mod swc;
 mod tools;
 mod typeorm;
 mod typescript;
+mod unbuild;
+mod unocss;
 mod vite;
 mod vitepress;
 mod vitest;
@@ -160,6 +168,9 @@ pub struct Contribution {
     /// Commands the tools run (Playwright's web servers), read like the `scripts` of
     /// `package.json` that run test code.
     pub scripts: Vec<String>,
+    /// Commands the tools run in production (the content mapper TypeScript starts), read like
+    /// the `scripts` of `package.json` that run production code.
+    pub production_scripts: Vec<String>,
     /// Names a tool resolves itself (Jest's `moduleNameMapper` and `__mocks__`, Vite's
     /// `resolve.alias`), tried before a specifier is resolved as Node.js would.
     pub aliases: Vec<Alias>,
@@ -301,6 +312,34 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    // build tools, bundlers and code generators
+    &esbuild::Esbuild,
+    &tools::PARCEL,
+    &tools::ROLLDOWN,
+    &tools::RSLIB,
+    &tools::TSDOWN,
+    &unbuild::Unbuild,
+    &preconstruct::Preconstruct,
+    &swc::Swc,
+    &tools::SVGO,
+    &tools::SVGR,
+    &tools::PURGECSS,
+    &tools::PANDA,
+    &unocss::UnoCss,
+    &tools::BUMPP,
+    &tools::CHANGELOGEN,
+    &tools::CHANGELOGITHUB,
+    &tools::PLOP,
+    &tools::CREATE_TYPESCRIPT_APP,
+    &content_mapper::ContentMapper,
+    &vite::VitePlus,
+    &buf::Buf,
+    &tools::OPENAPI_TS,
+    &tools::ORVAL,
+    &tools::KYSELY_CODEGEN,
+    &relay::Relay,
+    &tools::I18NEXT_PARSER,
+    &tools::LINGUI,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -479,6 +518,20 @@ impl Contribution {
         }
     }
 
+    /// The production entries among the arguments a script passes to a bundler (`esbuild
+    /// src/app.ts --bundle`): the words that are files or globs, not its flags or their values.
+    fn entry_arguments(&mut self, root: &Path, arguments: &[String]) {
+        let entries = arguments
+            .iter()
+            .filter(|argument| !argument.starts_with('-'))
+            .map(|argument| argument.trim_start_matches("./"))
+            .filter_map(|path| match root.join(path).is_file() {
+                true => Some(globset::escape(path)),
+                false => path.contains(['*', '?', '{']).then(|| path.to_string()),
+            });
+        self.production.extend(entries);
+    }
+
     /// An alias for a name and the names under it.
     fn alias(&mut self, name: &str, target: &str) {
         self.aliases.push(Alias {
@@ -635,7 +688,35 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                // build tools, bundlers and code generators
+                "esbuild",
+                "parcel",
+                "rolldown",
+                "@rslib/core",
+                "tsdown",
+                "unbuild",
+                "@preconstruct/cli",
+                "@swc/core",
+                "svgo",
+                "@svgr/cli",
+                "purgecss",
+                "@pandacss/dev",
+                "unocss",
+                "bumpp",
+                "changelogen",
+                "changelogithub",
+                "plop",
+                "create-typescript-app",
+                "typescript-content-mapper",
+                "vite-plus",
+                "@bufbuild/buf",
+                "@hey-api/openapi-ts",
+                "orval",
+                "kysely-codegen",
+                "relay-compiler",
+                "i18next-parser",
+                "@lingui/cli",
             ]
         );
     }

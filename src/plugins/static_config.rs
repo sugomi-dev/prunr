@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use oxc_allocator::Allocator;
+use oxc_ast::AstKind;
 use oxc_ast::ast::{
     ArrayExpressionElement, AssignmentTarget, BinaryOperator, BindingPattern, Declaration,
     Expression, ObjectPropertyKind, Statement, VariableDeclaration,
 };
 use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use serde_json::Value;
 
@@ -120,6 +122,41 @@ pub fn constructed(source: &str, path: &Path, class: &str) -> Vec<Value> {
         found
     })
     .unwrap_or_default()
+}
+
+/// The strings the properties named `key` hold in any object of a file, wherever it is
+/// (esbuild's `await build({ entryPoints: ["src/app.ts"] })`): a string, or those in an array or
+/// in the values of an object.
+pub fn property_values(source: &str, path: &Path, key: &str) -> Vec<String> {
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(path).unwrap_or(SourceType::cjs());
+    let program = Parser::new(&allocator, source, source_type).parse().program;
+    let semantic = SemanticBuilder::new()
+        .with_build_nodes(true)
+        .build(&program)
+        .semantic;
+    let scope = Scope {
+        constants: BTreeMap::new(),
+        folder: String::new(),
+    };
+    semantic
+        .nodes()
+        .iter()
+        .filter_map(|node| match node.kind() {
+            AstKind::ObjectProperty(property)
+                if property.key.static_name().is_some_and(|name| name == key) =>
+            {
+                Some(value(&property.value, &scope))
+            }
+            _ => None,
+        })
+        .flat_map(|found| match found {
+            Value::Array(items) => items,
+            Value::Object(object) => object.into_values().collect(),
+            found => vec![found],
+        })
+        .filter_map(|found| found.as_str().map(str::to_string))
+        .collect()
 }
 
 /// The text of a piece of a path: a string, or the file's folder (`__dirname`) as `./folder`.
@@ -365,5 +402,20 @@ mod tests {
         );
         let broken = constructed("new (", std::path::Path::new("x.ts"), "DataSource");
         assert!(broken.is_empty());
+    }
+
+    #[test]
+    fn the_values_of_a_property_are_read_in_any_object_of_a_file() {
+        let source = r#"
+            import { build } from "esbuild";
+            await build({ entryPoints: ["src/a.ts", other], bundle: true });
+            build({ entryPoints: { b: "src/b.ts" } });
+            export default { nested: { entryPoints: "src/c.ts" }, [entryPoints]: "no" };
+        "#;
+        let path = std::path::Path::new("esbuild.config.mjs");
+        assert_eq!(
+            property_values(source, path, "entryPoints"),
+            ["src/a.ts", "src/b.ts", "src/c.ts"]
+        );
     }
 }

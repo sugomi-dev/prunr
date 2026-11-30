@@ -2,8 +2,9 @@
 //! service `plugins`, its `types` and its `jsxImportSource`), following `extends` and
 //! `references`, and the type tests `tsc` or tsd check (`test-d/`, `*.test-d.ts`).
 //!
-//! A project with a `tsconfig.json` enables it even when `typescript` comes from elsewhere, and
-//! uses its `typescript`: `tsc` and the editor read it.
+//! A project with a `tsconfig.json`, or with tsrs (the type checker from oxc), enables it even
+//! when `typescript` comes from elsewhere, and uses its `typescript`: `tsc` and the editor read
+//! it.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,11 @@ impl Plugin for TypeScript {
     }
 
     fn enabled(&self, context: &Context) -> bool {
-        context.declared.contains(self.name()) || context.root.join("tsconfig.json").is_file()
+        // tsrs, the type checker from oxc, reads the same `tsconfig.json`.
+        [self.name(), "tsrs"]
+            .iter()
+            .any(|name| context.declared.contains(*name))
+            || context.root.join("tsconfig.json").is_file()
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
@@ -45,8 +50,9 @@ impl Plugin for TypeScript {
                     .is_some_and(|name| name.starts_with("tsconfig") && name.ends_with(".json"))
             })
             .collect();
-        // The projects the scripts build: `tsc -p tsconfig.build.json`.
-        for arguments in context.arguments("tsc") {
+        // The projects the scripts build or check: `tsc -p tsconfig.build.json`, `tsrs -p x`.
+        let checkers = ["tsc", "tsrs"].iter();
+        for arguments in checkers.flat_map(|checker| context.arguments(checker)) {
             for (index, argument) in arguments.iter().enumerate() {
                 if argument == "-p" || argument == "--project" {
                     pending.extend(arguments.get(index + 1).map(|p| context.root.join(p)));
@@ -180,6 +186,17 @@ mod tests {
         let dir = project(&[]);
         let found = setup(dir.path(), &declared(&[]), &json!({}));
         assert!(found.tests.is_empty());
+    }
+
+    #[test]
+    fn tsrs_enables_it_and_the_project_it_checks_is_read() {
+        let dir = project(&[(
+            "config/app.json",
+            r#"{ "compilerOptions": { "types": ["bun"] } }"#,
+        )]);
+        let manifest = json!({ "scripts": { "check": "tsrs -p config/app.json" } });
+        let found = setup(dir.path(), &declared(&["tsrs"]), &manifest);
+        assert_eq!(found.production_packages, declared(&["@types/bun"]));
     }
 
     #[test]

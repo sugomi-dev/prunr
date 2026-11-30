@@ -393,3 +393,50 @@ opções: `new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-annotatio
 declarado, os pacotes nomeados em `modern`, `requireLegacy`, `globalVariableLegacy` e
 `requireChartJSLegacy`, numa chamada do que ele exporta, contam como usados pelo arquivo da
 chamada, sem `dependencies.ignore`.
+
+## Ferramentas de build, bundlers e geradores de código
+
+Com a configuração da ferramenta no projeto, ela é um arquivo de ferramenta e o pacote da
+ferramenta conta como usado, assim como os pacotes que a configuração nomeia:
+
+- **esbuild:** os arquivos que um script passa ao `esbuild` (`esbuild src/app.ts --bundle`) são
+  entradas de produção, assim como os `entryPoints`, em qualquer objeto, de um script de build
+  (`esbuild.config.*` ou `esbuild.*`, que é um arquivo de ferramenta).
+- **Parcel:** `.parcelrc`; os plugins em `extends`, `resolvers`, `transformers`, `bundler`,
+  `namers`, `runtimes`, `packagers`, `optimizers`, `compressors`, `reporters` e `validators`
+  (também por padrão de arquivo) contam como usados.
+- **Rolldown, Rslib e tsdown:** o `input` do `rolldown.config.*`, o `entry` do `rslib.config.*`
+  (`@rslib/core`) e o `entry` do `tsdown.config.*` ou da chave `tsdown` do `package.json` são
+  entradas de produção; assim como os arquivos que um script passa ao `tsdown`.
+- **unbuild:** as `entries` do `build.config.*` (um caminho, ou o `input` de um builder, uma pasta
+  inteira quando termina em `/`) são entradas de produção.
+- **Preconstruct** (`@preconstruct/cli`): os `preconstruct.entrypoints` do `package.json` de um
+  pacote são entradas de produção no `src/` dele, mesmo num pacote que não declara a ferramenta.
+- **SWC** (`@swc/core`): `.swcrc`; os plugins de `jsc.experimental.plugins` contam como usados, e
+  com `jsc.externalHelpers` o `@swc/helpers` também, em produção.
+- **SVGO, SVGR e PurgeCSS:** `svgo.config.*`, a configuração do SVGR (`.svgrrc*`,
+  `svgr.config.*`, `.config/svgrrc*` ou a chave `svgr` do `package.json`, com `@svgr/cli`; os
+  `plugins` nomeiam pacotes) e `purgecss.config.js`.
+- **Panda CSS** (`@pandacss/dev`): `panda.config.*`; os `presets` e o `postcss` contam como usados.
+- **UnoCSS:** `uno.config.*` ou `unocss.config.*`; um import de `uno.css`, o módulo dos estilos
+  gerados, é o UnoCSS.
+- **bumpp, changelogen, changelogithub e openapi-ts** (`@hey-api/openapi-ts`): a configuração c12
+  de cada um (`bump.config.*`, `changelog.config.*`, `changelogithub.config.*`,
+  `openapi-ts.config.*`, e as variantes `.<nome>rc` e `.config/<nome>rc`).
+- **Plop, create-typescript-app, kysely-codegen, i18next-parser e Lingui** (`@lingui/cli`):
+  `plopfile.*`, `create-typescript-app.config.*`, `kysely-codegen.config.*` (ou
+  `.kysely-codegenrc.*`), `i18next-parser.config.*` e `lingui.config.*` (ou `.linguirc.*`).
+- **orval:** `orval.config.*`; o `path` de um mutator e o `transformer` de um input são entradas
+  de produção.
+- **Buf** (`@bufbuild/buf` ou `@bufbuild/protoc-gen-es`): os plugins do `buf.gen.yaml` são lidos
+  como scripts: um comando `local` (ou `path`), ou `protoc-gen-<nome>` para um `plugin`/`name`;
+  assim o pacote do `protoc-gen-es` conta como usado.
+- **Relay** (`relay-compiler`, `babel-plugin-relay`, `@swc/plugin-relay` ou `vite-plugin-relay`):
+  com uma configuração (`relay.config.*` ou a chave `relay` do `package.json`), os artefatos
+  gerados de cada projeto, no `artifactDirectory` ou senão em pastas `__generated__`, são
+  entradas de produção.
+- **Content mapper do TypeScript:** o `typescript.contentMapper.exec` do `package.json` é lido
+  como um script de produção.
+- **tsrs:** ativa o plugin do TypeScript, e o projeto que ele checa (`tsrs -p x.json`) é lido como
+  o do `tsc`.
+- **Vite+** (`vite-plus`): as páginas e o `vite.config.*` são lidos como os do Vite.

@@ -385,3 +385,51 @@ A script that runs a file with `tsx`, `ts-node` (and `ts-node-esm`, `ts-node-dev
 the packages named in `modern`, `requireLegacy`, `globalVariableLegacy` and
 `requireChartJSLegacy`, in a call to what it exports, count as used by the file of the call,
 without `dependencies.ignore`.
+
+## Build tools, bundlers and code generators
+
+With the tool's config in the project, the config is a tool file and the tool's package counts as
+used, and so do the packages the config names:
+
+- **esbuild:** the files a script passes to `esbuild` (`esbuild src/app.ts --bundle`) are
+  production entries, and so are the `entryPoints`, in any object, of a build script
+  (`esbuild.config.*` or `esbuild.*`, which is a tool file).
+- **Parcel:** `.parcelrc`; the plugins in `extends`, `resolvers`, `transformers`, `bundler`,
+  `namers`, `runtimes`, `packagers`, `optimizers`, `compressors`, `reporters` and `validators`
+  (also by file pattern) count as used.
+- **Rolldown, Rslib and tsdown:** the `input` of `rolldown.config.*`, the `entry` of
+  `rslib.config.*` (`@rslib/core`) and the `entry` of `tsdown.config.*` or of the `tsdown` key of
+  `package.json` are production entries; so are the files a script passes to `tsdown`.
+- **unbuild:** the `entries` of `build.config.*` (a path, or the `input` of a builder, a whole
+  folder when it ends in `/`) are production entries.
+- **Preconstruct** (`@preconstruct/cli`): the `preconstruct.entrypoints` of a package's
+  `package.json` are production entries in its `src/`, even in a package that does not declare
+  the tool.
+- **SWC** (`@swc/core`): `.swcrc`; the plugins of `jsc.experimental.plugins` count as used, and
+  with `jsc.externalHelpers` so does `@swc/helpers`, in production.
+- **SVGO, SVGR and PurgeCSS:** `svgo.config.*`, the SVGR config (`.svgrrc*`, `svgr.config.*`,
+  `.config/svgrrc*` or the `svgr` key of `package.json`, with `@svgr/cli`; its `plugins` name
+  packages) and `purgecss.config.js`.
+- **Panda CSS** (`@pandacss/dev`): `panda.config.*`; its `presets` and `postcss` count as used.
+- **UnoCSS:** `uno.config.*` or `unocss.config.*`; an import of `uno.css`, the module of the
+  generated styles, is UnoCSS.
+- **bumpp, changelogen, changelogithub and openapi-ts** (`@hey-api/openapi-ts`): their c12 config
+  (`bump.config.*`, `changelog.config.*`, `changelogithub.config.*`, `openapi-ts.config.*`, and
+  the `.<name>rc` and `.config/<name>rc` variants).
+- **Plop, create-typescript-app, kysely-codegen, i18next-parser and Lingui** (`@lingui/cli`):
+  `plopfile.*`, `create-typescript-app.config.*`, `kysely-codegen.config.*` (or
+  `.kysely-codegenrc.*`), `i18next-parser.config.*` and `lingui.config.*` (or `.linguirc.*`).
+- **orval:** `orval.config.*`; a mutator's `path` and an input's `transformer` are production
+  entries.
+- **Buf** (`@bufbuild/buf` or `@bufbuild/protoc-gen-es`): the plugins of `buf.gen.yaml` are read
+  like scripts: a `local` (or `path`) command, or `protoc-gen-<name>` for a `plugin`/`name`, so
+  the package of `protoc-gen-es` counts as used.
+- **Relay** (`relay-compiler`, `babel-plugin-relay`, `@swc/plugin-relay` or `vite-plugin-relay`):
+  with a config (`relay.config.*` or the `relay` key of `package.json`), the generated artifacts
+  of each project, in its `artifactDirectory` or else in `__generated__` folders, are production
+  entries.
+- **TypeScript's content mapper:** the `typescript.contentMapper.exec` of `package.json` is read
+  like a production script.
+- **tsrs:** enables the TypeScript plugin, and the project it checks (`tsrs -p x.json`) is read
+  like `tsc`'s.
+- **Vite+** (`vite-plus`): its pages and `vite.config.*` are read as Vite's.

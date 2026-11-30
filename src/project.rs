@@ -1084,6 +1084,12 @@ impl Project {
                 .iter()
                 .map(|(name, script)| (name.starts_with("test"), script))
                 .chain(plugins.scripts.iter().map(|script| (true, script)))
+                .chain(
+                    plugins
+                        .production_scripts
+                        .iter()
+                        .map(|script| (false, script)),
+                )
                 .collect();
             let script_packages = scripts
                 .iter()

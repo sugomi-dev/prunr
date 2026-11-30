@@ -418,7 +418,7 @@ mod tests {
                 r#"{
                     // Knip's config, with comments and trailing commas
                     "$schema": "https://unpkg.com/knip@5/schema.json",
-                    "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**"],
+                    "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**", "docs/{styles,print}.scss", "pages/**/*.vue", "*.{js,cjs}"],
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
                     "rules": { "types": "off", "dependencies": "warn", "nsTypes": "off", "files": 1, "optionalPeerDependencies": "off" },
@@ -431,7 +431,7 @@ mod tests {
             serde_json::json!({
                 "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
                 "entries": {
-                    "production": ["scripts/*.ts", "src/server.ts"],
+                    "production": ["*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
                 },
                 "dependencies": { "ignore": ["left-pad"] },
@@ -446,7 +446,12 @@ mod tests {
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            ["entry !src/gen/**", "rules.files"].map(String::from)
+            [
+                "entry !src/gen/**",
+                "entry docs/{styles,print}.scss",
+                "rules.files"
+            ]
+            .map(String::from)
         );
     }
 

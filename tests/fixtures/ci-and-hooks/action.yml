@@ -1,0 +1,5 @@
+name: My action
+runs:
+  using: 'node20'
+  main: 'dist/main.js'
+  post: cleanup.js

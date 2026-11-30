@@ -2547,3 +2547,23 @@ fn wrappers_run_their_commands_and_tsx_and_bun_run_tests() {
         "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn cloud_platform_handlers_functions_jobs_and_commands_are_entries() {
+    let run = check("cloud-platforms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/mastra/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn backend_service_configs_manifests_and_conventions_name_entries_and_packages() {
+    let run = check("backend-services");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/og/lib/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

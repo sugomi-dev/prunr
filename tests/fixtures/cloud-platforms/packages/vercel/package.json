@@ -1,0 +1,5 @@
+{
+  "name": "vercel-app",
+  "private": true,
+  "devDependencies": { "@vercel/config": "^0.1.0" }
+}

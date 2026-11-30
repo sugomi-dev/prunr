@@ -1,0 +1,5 @@
+{
+  "name": "osls-api",
+  "private": true,
+  "devDependencies": { "osls": "^3.0.0", "serverless-offline": "^14.0.0" }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "mastra-app",
+  "private": true,
+  "scripts": { "dev": "mastra dev" },
+  "dependencies": { "@mastra/core": "^0.10.0" },
+  "devDependencies": { "mastra": "^0.10.0" }
+}

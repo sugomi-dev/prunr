@@ -1,0 +1,5 @@
+{
+  "name": "orm",
+  "private": true,
+  "dependencies": { "@mikro-orm/postgresql": "^6.0.0" }
+}

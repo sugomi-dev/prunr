@@ -1,0 +1,5 @@
+{
+  "name": "convex-app",
+  "private": true,
+  "dependencies": { "convex": "^1.0.0" }
+}

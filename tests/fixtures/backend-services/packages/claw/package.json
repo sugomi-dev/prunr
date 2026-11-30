@@ -1,0 +1,9 @@
+{
+  "name": "claw-plugin",
+  "private": true,
+  "openclaw": {
+    "extensions": ["./src/index.ts"],
+    "setupEntry": "./src/setup.ts",
+    "hooks": ["./hooks/on-start/"]
+  }
+}

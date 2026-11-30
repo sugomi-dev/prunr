@@ -313,7 +313,7 @@ sem script que o rode, e os pacotes que a configuração nomeia também:
   target (também com `{projectRoot}`) é entrada de produção; e o `command`/`commands` de
   `nx:run-commands` são lidos como scripts.
 
-## Knex, Sequelize CLI e TypeORM
+## Knex, Sequelize CLI, TypeORM e MikroORM
 
 Migrations, seeds e models são carregados lendo uma pasta, sem `import`. São entradas de
 produção, porque rodam contra o banco de produção.
@@ -329,6 +329,12 @@ produção, porque rodam contra o banco de produção.
   ferramenta) e do `new DataSource({ ... })` do arquivo que a CLI recebe com `-d`/`--dataSource`
   (código de ferramenta) ou de um `data-source.*` na raiz ou em `src/`. Um glob numa pasta de
   build (`dist/migration/*.js`) é procurado nas fontes (`src/migration/*.{js,ts}`).
+- **MikroORM** (qualquer pacote `@mikro-orm/*`): as `entities` e `entitiesTs` (pastas ou globs),
+  os arquivos da pasta de migrations (`migrations.pathTs`, senão `migrations.path`, senão
+  `./migrations`, a não ser que o `migrationsList` as liste) e da pasta de seeders (`./seeders`
+  por padrão), relativos ao `baseDir`. A config é o `mikro-orm.config.*` (na raiz ou em `src/`),
+  um arquivo dos `configPaths` da chave `mikro-orm` do `package.json`, ou o que um script passa à
+  CLI com `--config`, sempre código de ferramenta.
 
 Caminhos montados com `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirname + "/x"` ou
 `` `${__dirname}/x` `` também são lidos, relativos à pasta do arquivo.
@@ -345,7 +351,7 @@ Caminhos montados com `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirna
 - **Serverless** (`serverless`): o `handler` de cada função do `serverless.yml` (ou `.yaml`,
   `.json`, ou um `serverless.ts`/`.js` lido estaticamente) é entrada de produção:
   `src/handler.hello` é o arquivo `src/handler`, cujo `hello` é a interface. Os `plugins` contam
-  como usados.
+  como usados. O `osls`, o fork dele, lê a mesma config.
 
 ## GraphQL Code Generator
 
@@ -666,3 +672,88 @@ Os comandos que o código roda por essas bibliotecas são lidos como scripts: as
 `spawn("tsx", ["x.ts"])` do nano-spawn (um texto, depois uma lista de textos). Com `zx` declarado,
 o `$` global de um script que o `zx` roda também conta. Os binários contam como usados e os
 arquivos que eles rodam são entradas de produção.
+
+## Plataformas de nuvem: AWS CDK, SST, Netlify, Vercel, Convex, Firebase, Trigger.dev e Temporal
+
+O que essas plataformas implantam e chamam não é importado por nenhum arquivo:
+
+- **AWS CDK** (`aws-cdk` ou `aws-cdk-lib`): o arquivo que o comando `app` (e `build`) do
+  `cdk.json` roda (`npx ts-node bin/app.ts`) define a infraestrutura, entrada de produção; os
+  comandos são lidos como scripts e a lista `plugin` conta como usada.
+- **SST** (`sst`): o `sst.config.ts` é entrada de produção, e o arquivo de cada handler que ele
+  nomeia também (`handler: "src/api.handler"`, `api.route("GET /", "src/api.handler")`,
+  `queue.subscribe("src/queue.handler")`), inclusive nos arquivos que ele importa (`infra/*`). O
+  comando depois de `sst shell`, `sst bind`, `sst dev` ou `sst env` é lido como script.
+- **Netlify** (`netlify-cli`, `@netlify/functions`, `@netlify/edge-functions`, um
+  `@netlify/plugin-*` ou o `netlify.toml`): os arquivos da pasta de functions
+  (`netlify/functions/**`, ou `functions.directory`) e da pasta de edge functions
+  (`netlify/edge-functions`, ou `build.edge_functions`) são entradas de produção, e os
+  `included_files` também. O `netlify.toml` também nomeia os `plugins` do build (pacotes, ou
+  pastas locais que são código de ferramenta), os `external_node_modules` (uso de produção) e o
+  `build.command` (lido como script).
+- **Vercel** (`@vercel/config`): o `vercel.ts` (ou `.js`, `.mjs`...) é código de ferramenta. O
+  `@vercel/og` não precisa de nada: as rotas dele são rotas do Next.js.
+- **Convex** (`convex`): todo arquivo da pasta de functions (`convex/`, ou o `functions` do
+  `convex.json`) é entrada de produção.
+- **Firebase:** o comando que o `firebase emulators:exec` roda (`firebase emulators:exec "npm
+  test"`) é lido como script.
+- **Trigger.dev** (`@trigger.dev/sdk`): os arquivos dos `dirs` do `trigger.config.*` (código de
+  ferramenta), ou de toda pasta chamada `trigger`, são entradas de produção.
+- **Temporal** (`@temporalio/worker`): o `src/workflows.*` ou `src/workflows/index.*`, que o worker
+  empacota a partir de um caminho, é entrada de produção.
+
+## Backends e CLIs: Payload, Sanity, oclif, Hardhat, pino e Varlock
+
+- **Payload** (`payload`): o `payload.config.*` (também em `src/`), o import map do painel admin
+  (`admin.importMap.importMapFile`, senão `app/(payload)<rota do admin>/importMap.js`, também em
+  `src/`), as migrations (`migrations/**`, `src/migrations/**`) e o `payload-types.ts` gerado são
+  entradas de produção.
+- **Sanity** (`sanity`): o `sanity.config.*`, a partir do qual o studio é montado, é entrada de
+  produção; `sanity.cli.*` e `sanity.blueprint.*` são código de ferramenta.
+- **oclif** (`oclif` ou `@oclif/core`): os arquivos em `commands/` ou `src/commands/` são
+  entradas de produção; os `plugins` da chave `oclif` do `package.json` contam como uso de
+  produção, os `devPlugins` como uso de ferramenta.
+- **Hardhat** (`hardhat`): o `hardhat.config.*` é código de ferramenta.
+- **pino:** um transport é carregado pelo nome do seu `target` (`pino.transport({ target:
+  "pino-pretty" })`, `pino({ transport: { targets: [...] } })`): o pacote conta como usado pelo
+  arquivo da chamada, e um arquivo do projeto (`target: "./transport.js"`) é importado por ele.
+- **Varlock** (`varlock`): os decorators nos comentários do topo dos arquivos `.env` (`.env`,
+  `.env.schema`, `.env.*` da pasta do pacote, ou do `varlock.loadPath` do `package.json`):
+  `# @plugin(@varlock/1password-plugin)` conta como uso de produção (um arquivo local é entrada
+  de produção), e `# @import(./envs/)` lê mais arquivos `.env`. O comando depois de
+  `varlock run --` é lido como script.
+
+## Agentes e MCP: Mastra, eve, Flue, OpenClaw e servidores MCP
+
+- **Mastra** (`mastra`): os arquivos que ele descobre em `src/mastra` (`index.*`, `workflows/*`,
+  `tools/**`, e os `config`, `instructions`, `tools`, `scorers`, `schedules`... de cada agente em
+  `agents/*/`) são entradas de produção.
+- **eve** (`eve`): os arquivos de um agente (na raiz, em `agent/` ou em `agents/*/`): `agent.*`,
+  `instructions.*`, `tools/**`, `hooks/**`, `skills/**`, `channels/**`, os `subagents` e
+  `extensions` dele, e os arquivos deles, são entradas de produção; os evals
+  (`evals/**/*.eval.ts`) são testes.
+- **Flue** (`@flue/runtime`): `app.*`, `db.*`, `cloudflare.*` e os agentes (`agent.*`,
+  `agents/*`), na raiz ou em `src/`, ou os arquivos que o `app`, `db`, `cloudflare` e `agents` do
+  `flue.config.*` (código de ferramenta) nomeiam, são entradas de produção.
+- **OpenClaw** (a chave `openclaw` do `package.json`): os arquivos que ela nomeia (`extensions`,
+  `runtimeExtensions`, `setupEntry`, `runtimeSetupEntry`, `providerCatalogEntry`, os specifiers
+  do `channel`), o `handler` ou `index` de cada pasta de `hooks`, os `staticAssets`, e o
+  `providerCatalogEntry` do `openclaw.plugin.json` são entradas de produção; os `assetScripts`
+  são lidos como scripts.
+- **Servidores MCP:** com `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` ou
+  `.codex/config.toml`, o comando e os argumentos de cada servidor local são lidos como script
+  (`node ${CLAUDE_PROJECT_DIR}/tools/server.js` roda `./tools/server.js`).
+
+## Desktop e mobile: Tauri, Capacitor e Raycast
+
+- **Tauri** (`@tauri-apps/cli`): o `beforeDevCommand`, `beforeBuildCommand` e
+  `beforeBundleCommand` do `src-tauri/tauri.conf.json` (ou `.json5`, ou do
+  `tauri.<plataforma>.conf.json` de uma plataforma) são lidos como scripts, e o pacote conta como
+  usado.
+- **Capacitor** (qualquer pacote `@capacitor/*`): com um `capacitor.config.*`, cada plataforma
+  nativa que o projeto tem (`android/`, `ios/`) é um pacote de uso de produção
+  (`@capacitor/android`), e os plugins que os projetos nativos carregam também: os
+  `includePlugins` da config (para todas as plataformas ou para uma), senão todo pacote instalado
+  que se declara plugin do Capacitor para a plataforma.
+- **Raycast** (`@raycast/api`): cada um dos `commands` do `package.json` é `src/<nome>.*`, e cada
+  uma das `tools` é `src/tools/<nome>.*`, entradas de produção.

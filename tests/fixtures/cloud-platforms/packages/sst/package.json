@@ -1,0 +1,6 @@
+{
+  "name": "sst-app",
+  "private": true,
+  "scripts": { "test": "sst shell -- node scripts/check.js" },
+  "devDependencies": { "sst": "^3.0.0" }
+}

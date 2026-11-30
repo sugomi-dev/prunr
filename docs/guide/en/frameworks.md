@@ -306,7 +306,7 @@ script that runs it, and so do the packages the config names:
   `targetDefaults`; the `main` of a target (also with `{projectRoot}`) is a production entry; and
   the `command`/`commands` of `nx:run-commands` are read like scripts.
 
-## Knex, Sequelize CLI and TypeORM
+## Knex, Sequelize CLI, TypeORM and MikroORM
 
 Migrations, seeds and models are loaded by reading a folder, without an `import`. They are
 production entries, since they run against the production database.
@@ -322,6 +322,12 @@ production entries, since they run against the production database.
   code) and in the `new DataSource({ ... })` of the file the CLI gets with `-d`/`--dataSource`
   (tool code) or of a `data-source.*` at the root or in `src/`. A glob in a build folder
   (`dist/migration/*.js`) is looked up in the sources (`src/migration/*.{js,ts}`).
+- **MikroORM** (any `@mikro-orm/*` package): the `entities` and `entitiesTs` (folders or globs),
+  the files of the migrations folder (`migrations.pathTs`, else `migrations.path`, else
+  `./migrations`, unless `migrationsList` lists them) and of the seeders folder (`./seeders` by
+  default), relative to `baseDir`. The config is `mikro-orm.config.*` (at the root or in `src/`),
+  a file of the `configPaths` of the `mikro-orm` key of `package.json`, or the one a script passes
+  to the CLI with `--config`, all tool code.
 
 Paths built with `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirname + "/x"` or
 `` `${__dirname}/x` `` are read too, relative to the folder of the file.
@@ -337,7 +343,8 @@ Paths built with `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirname + 
   `events` are read like scripts.
 - **Serverless** (`serverless`): the `handler` of each function in `serverless.yml` (or `.yaml`,
   `.json`, or a `serverless.ts`/`.js` read statically) is a production entry: `src/handler.hello`
-  is the file `src/handler`, whose `hello` is the interface. The `plugins` count as used.
+  is the file `src/handler`, whose `hello` is the interface. The `plugins` count as used. `osls`,
+  its fork, reads the same config.
 
 ## GraphQL Code Generator
 
@@ -653,3 +660,87 @@ The commands the code runs through these libraries are read like scripts: the
 nano-spawn's `spawn("tsx", ["x.ts"])` (a string, then a list of strings). With `zx` declared, the
 global `$` of a script `zx` runs counts too. The binaries count as used and the files they run
 are production entries.
+
+## Cloud platforms: AWS CDK, SST, Netlify, Vercel, Convex, Firebase, Trigger.dev and Temporal
+
+What these platforms deploy and call is not imported by any file:
+
+- **AWS CDK** (`aws-cdk` or `aws-cdk-lib`): the file the `app` (and `build`) command of
+  `cdk.json` runs (`npx ts-node bin/app.ts`) defines the infrastructure, a production entry; the
+  commands are read like scripts and the `plugin` list counts as used.
+- **SST** (`sst`): `sst.config.ts` is a production entry, and so is the file of each handler it
+  names (`handler: "src/api.handler"`, `api.route("GET /", "src/api.handler")`,
+  `queue.subscribe("src/queue.handler")`), also in the files it imports (`infra/*`). The command
+  after `sst shell`, `sst bind`, `sst dev` or `sst env` is read like a script.
+- **Netlify** (`netlify-cli`, `@netlify/functions`, `@netlify/edge-functions`, a
+  `@netlify/plugin-*` or `netlify.toml`): the files of the functions folder
+  (`netlify/functions/**`, or `functions.directory`) and of the edge functions folder
+  (`netlify/edge-functions`, or `build.edge_functions`) are production entries, and so are the
+  `included_files`. `netlify.toml` also names the build `plugins` (packages, or local folders that
+  are tool code), the `external_node_modules` (used in production) and the `build.command` (read
+  like a script).
+- **Vercel** (`@vercel/config`): `vercel.ts` (or `.js`, `.mjs`...) is tool code. `@vercel/og`
+  needs nothing: its routes are Next.js routes.
+- **Convex** (`convex`): every file of the functions folder (`convex/`, or the `functions` of
+  `convex.json`) is a production entry.
+- **Firebase:** the command `firebase emulators:exec` runs (`firebase emulators:exec "npm test"`)
+  is read like a script.
+- **Trigger.dev** (`@trigger.dev/sdk`): the files of the `dirs` of `trigger.config.*` (tool code),
+  or of every folder named `trigger`, are production entries.
+- **Temporal** (`@temporalio/worker`): `src/workflows.*` or `src/workflows/index.*`, which the
+  worker bundles from a path, is a production entry.
+
+## Backends and CLIs: Payload, Sanity, oclif, Hardhat, pino and Varlock
+
+- **Payload** (`payload`): `payload.config.*` (also in `src/`), the import map of the admin panel
+  (`admin.importMap.importMapFile`, else `app/(payload)<admin route>/importMap.js`, also in
+  `src/`), the migrations (`migrations/**`, `src/migrations/**`) and the generated
+  `payload-types.ts` are production entries.
+- **Sanity** (`sanity`): `sanity.config.*`, from which the studio is built, is a production
+  entry; `sanity.cli.*` and `sanity.blueprint.*` are tool code.
+- **oclif** (`oclif` or `@oclif/core`): the files under `commands/` or `src/commands/` are
+  production entries; the `plugins` of the `oclif` key of `package.json` count as used in
+  production, the `devPlugins` as used by tooling.
+- **Hardhat** (`hardhat`): `hardhat.config.*` is tool code.
+- **pino:** a transport is loaded by the name of its `target` (`pino.transport({ target:
+  "pino-pretty" })`, `pino({ transport: { targets: [...] } })`): the package counts as used by the
+  file of the call, and a project file (`target: "./transport.js"`) is imported by it.
+- **Varlock** (`varlock`): the decorators in the comments at the top of the `.env` files (`.env`,
+  `.env.schema`, `.env.*` of the package's folder, or of the `varlock.loadPath` of
+  `package.json`): `# @plugin(@varlock/1password-plugin)` counts as used in production (a local
+  file is a production entry), and `# @import(./envs/)` reads more `.env` files. The command after
+  `varlock run --` is read like a script.
+
+## Agents and MCP: Mastra, eve, Flue, OpenClaw and MCP servers
+
+- **Mastra** (`mastra`): the files it discovers in `src/mastra` (`index.*`, `workflows/*`,
+  `tools/**`, and the `config`, `instructions`, `tools`, `scorers`, `schedules`... of each agent
+  in `agents/*/`) are production entries.
+- **eve** (`eve`): the files of an agent (at the root, in `agent/` or in `agents/*/`): `agent.*`,
+  `instructions.*`, `tools/**`, `hooks/**`, `skills/**`, `channels/**`, its `subagents` and
+  `extensions`, and their own files, are production entries; the evals (`evals/**/*.eval.ts`) are
+  tests.
+- **Flue** (`@flue/runtime`): `app.*`, `db.*`, `cloudflare.*` and the agents (`agent.*`,
+  `agents/*`), at the root or in `src/`, or the files the `app`, `db`, `cloudflare` and `agents`
+  of `flue.config.*` (tool code) name, are production entries.
+- **OpenClaw** (the `openclaw` key of `package.json`): the files it names (`extensions`,
+  `runtimeExtensions`, `setupEntry`, `runtimeSetupEntry`, `providerCatalogEntry`, the specifiers
+  of `channel`), the `handler` or `index` of each folder of `hooks`, the `staticAssets`, and the
+  `providerCatalogEntry` of `openclaw.plugin.json` are production entries; the `assetScripts`
+  are read like scripts.
+- **MCP servers:** with `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or
+  `.codex/config.toml`, the command and arguments of each local server are read like a script
+  (`node ${CLAUDE_PROJECT_DIR}/tools/server.js` runs `./tools/server.js`).
+
+## Desktop and mobile: Tauri, Capacitor and Raycast
+
+- **Tauri** (`@tauri-apps/cli`): the `beforeDevCommand`, `beforeBuildCommand` and
+  `beforeBundleCommand` of `src-tauri/tauri.conf.json` (or `.json5`, or of a platform's
+  `tauri.<platform>.conf.json`) are read like scripts, and the package counts as used.
+- **Capacitor** (any `@capacitor/*` package): with a `capacitor.config.*`, each native platform
+  the project has (`android/`, `ios/`) is a package used in production (`@capacitor/android`), and
+  so are the plugins the native projects load: the `includePlugins` of the config (for all
+  platforms or for one), else every installed package that declares itself a Capacitor plugin
+  for the platform.
+- **Raycast** (`@raycast/api`): each of the `commands` of `package.json` is `src/<name>.*`, and
+  each of its `tools` is `src/tools/<name>.*`, production entries.

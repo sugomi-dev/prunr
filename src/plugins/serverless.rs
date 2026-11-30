@@ -10,49 +10,67 @@ use super::{Context, Contribution, Plugin, names, source_file};
 
 pub struct Serverless;
 
+/// osls, the fork of the Serverless Framework, reads the same configuration.
+pub struct Osls;
+
 impl Plugin for Serverless {
     fn name(&self) -> &'static str {
         "serverless"
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
-        let yaml = ["serverless.yml", "serverless.yaml"]
-            .iter()
-            .find_map(|name| std::fs::read_to_string(context.root.join(name)).ok());
-        let (handlers, plugins) = match yaml {
-            Some(source) => (
-                yaml_values(&source, &["handler"]),
-                yaml_values(&source, &["plugins"]),
-            ),
-            None => {
-                let Some(config) = contribution.config_file(context.root, &["serverless"]) else {
-                    return;
-                };
-                let handlers = match &config["functions"] {
-                    Value::Object(functions) => functions
-                        .values()
-                        .filter_map(|function| function["handler"].as_str())
-                        .map(String::from)
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                let plugins = names(&config["plugins"]).into_iter().map(String::from);
-                (handlers, plugins.collect())
-            }
-        };
-        contribution.packages.insert(self.name().into());
-        for plugin in plugins {
-            contribution.reference(&plugin);
+        framework(self.name(), context, contribution);
+    }
+}
+
+impl Plugin for Osls {
+    fn name(&self) -> &'static str {
+        "osls"
+    }
+
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        framework(self.name(), context, contribution);
+    }
+}
+
+/// What the framework (its package is `name`) loads.
+fn framework(name: &str, context: &Context, contribution: &mut Contribution) {
+    let yaml = ["serverless.yml", "serverless.yaml"]
+        .iter()
+        .find_map(|name| std::fs::read_to_string(context.root.join(name)).ok());
+    let (handlers, plugins) = match yaml {
+        Some(source) => (
+            yaml_values(&source, &["handler"]),
+            yaml_values(&source, &["plugins"]),
+        ),
+        None => {
+            let Some(config) = contribution.config_file(context.root, &["serverless"]) else {
+                return;
+            };
+            let handlers = match &config["functions"] {
+                Value::Object(functions) => functions
+                    .values()
+                    .filter_map(|function| function["handler"].as_str())
+                    .map(String::from)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let plugins = names(&config["plugins"]).into_iter().map(String::from);
+            (handlers, plugins.collect())
         }
-        for handler in handlers {
-            // `src/handler.hello`: the file, then the function it exports.
-            let file = handler
-                .rsplit_once('.')
-                .map_or(handler.as_str(), |(f, _)| f);
-            contribution
-                .production
-                .extend(source_file(context.root, file));
-        }
+    };
+    contribution.packages.insert(name.into());
+    for plugin in plugins {
+        contribution.reference(&plugin);
+    }
+    for handler in handlers {
+        // `src/handler.hello`: the file, then the function it exports.
+        let file = handler
+            .rsplit_once('.')
+            .map_or(handler.as_str(), |(f, _)| f);
+        contribution
+            .production
+            .extend(source_file(context.root, file));
     }
 }
 
@@ -85,6 +103,20 @@ mod tests {
             declared(&["serverless", "serverless-offline"])
         );
         assert_eq!(found.files, strings(&["./local-plugin"]));
+    }
+
+    #[test]
+    fn osls_reads_the_same_configuration() {
+        let dir = project(&[
+            (
+                "serverless.yml",
+                "functions:\n  a:\n    handler: src/a.main\n",
+            ),
+            ("src/a.js", ""),
+        ]);
+        let found = setup(dir.path(), &declared(&["osls"]), &json!({}));
+        assert_eq!(found.production, strings(&["src/a.js"]));
+        assert_eq!(found.packages, declared(&["osls"]));
     }
 
     #[test]

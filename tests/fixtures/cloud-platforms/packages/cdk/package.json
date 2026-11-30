@@ -1,0 +1,10 @@
+{
+  "name": "cdk",
+  "private": true,
+  "dependencies": { "aws-cdk-lib": "^2.0.0" },
+  "devDependencies": {
+    "aws-cdk": "^2.0.0",
+    "cdk-plugin-assume-role": "^1.0.0",
+    "ts-node": "^10.0.0"
+  }
+}

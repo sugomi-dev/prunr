@@ -1,0 +1,5 @@
+{
+  "name": "eve-agent",
+  "private": true,
+  "dependencies": { "eve": "^0.1.0" }
+}

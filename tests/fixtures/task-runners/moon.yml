@@ -1,0 +1,10 @@
+# moon tasks
+tasks:
+  build:
+    command: 'esbuild src/index.js --bundle'
+  clean:
+    command: [rimraf, dist]
+  seed:
+    command:
+      - node
+      - scripts/moon-seed.js

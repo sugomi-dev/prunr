@@ -2394,6 +2394,16 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
 }
 
 #[test]
+fn task_runners_run_their_commands_and_package_managers_load_their_hooks() {
+    let run = check("task-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn wrappers_run_their_commands_and_tsx_and_bun_run_tests() {
     let run = check("script-wrappers");
     assert_eq!(run.code, 1);

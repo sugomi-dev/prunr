@@ -27,13 +27,13 @@ impl Plugin for Taskfile {
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
-        for name in CONFIGS {
-            let Ok(source) = std::fs::read_to_string(context.root.join(name)) else {
-                continue;
-            };
-            let commands = super::yaml::values(&source, &["cmds", "cmd", "defer"]);
-            contribution.scripts.extend(commands.into_iter().flatten());
-        }
+        // Task reads only the first one it finds.
+        let source = CONFIGS
+            .iter()
+            .find_map(|name| std::fs::read_to_string(context.root.join(name)).ok())
+            .unwrap_or_default();
+        let commands = super::yaml::values(&source, &["cmds", "cmd", "defer"]);
+        contribution.scripts.extend(commands.into_iter().flatten());
     }
 }
 

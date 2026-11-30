@@ -2392,3 +2392,43 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
         "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn bundler_configs_entries_script_arguments_and_plugins_are_read() {
+    let run = check("bundlers");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn css_and_svg_tool_configs_presets_plugins_and_the_uno_css_module_are_read() {
+    let run = check("css-and-assets");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn release_scaffolding_and_i18n_tool_configs_are_used() {
+    let run = check("release-and-scaffolding");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn code_generator_configs_their_plugins_and_generated_artifacts_are_read() {
+    let run = check("code-generators");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

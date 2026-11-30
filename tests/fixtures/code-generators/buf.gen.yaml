@@ -1,0 +1,9 @@
+version: v2
+plugins:
+  # a local plugin runs a binary
+  - local: protoc-gen-es
+    out: src/gen
+  - remote: buf.build/connectrpc/query-es
+    out: src/gen
+  - name: connect-query
+    out: src/gen

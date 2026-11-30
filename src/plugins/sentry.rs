@@ -6,12 +6,27 @@ use super::{Context, Contribution, Plugin};
 
 pub struct SentryNext;
 
+/// The files the SDK and Next.js load by convention.
+const ENTRIES: &[&str] = &[
+    "sentry.client.config.*",
+    "sentry.server.config.*",
+    "sentry.edge.config.*",
+    "instrumentation.*",
+    "instrumentation-client.*",
+    "src/instrumentation.*",
+    "src/instrumentation-client.*",
+];
+
 impl Plugin for SentryNext {
     fn name(&self) -> &'static str {
         "@sentry/nextjs"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, _context: &Context, contribution: &mut Contribution) {
+        contribution
+            .production
+            .extend(ENTRIES.iter().map(|glob| glob.to_string()));
+    }
 }
 
 #[cfg(test)]

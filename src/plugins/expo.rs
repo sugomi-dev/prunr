@@ -5,7 +5,11 @@
 //! With Expo Router (`main: "expo-router/entry"`, or the package declared), the routes in `app/`
 //! are entries.
 
-use super::{Context, Contribution, Plugin};
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::{CONFIG_EXTENSIONS, Context, Contribution, Plugin, names, source_file};
 
 pub struct Expo;
 
@@ -14,7 +18,62 @@ impl Plugin for Expo {
         "expo"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        contribution
+            .production
+            .extend(["app.config.*", "metro.config.*"].map(String::from));
+        let main = context.manifest["main"].as_str();
+        match main {
+            // Expo's own entry renders `App`.
+            None => {
+                contribution.production.push("App.*".into());
+                contribution.production_packages.insert(self.name().into());
+            }
+            Some(main) if main.starts_with("expo-router") => {
+                contribution.production_packages.insert(self.name().into());
+                contribution
+                    .production_packages
+                    .insert("expo-router".into());
+            }
+            Some(main) => contribution
+                .production
+                .extend(source_file(context.root, main)),
+        }
+        if context.declared.contains("expo-router") {
+            contribution
+                .production
+                .extend(["app/**", "src/app/**"].map(String::from));
+        }
+        let config = app_config(context.root);
+        let expo = match &config["expo"] {
+            Value::Null => &config,
+            expo => expo,
+        };
+        for plugin in names(&expo["plugins"]) {
+            if plugin.starts_with(['.', '/']) {
+                contribution
+                    .production
+                    .extend(source_file(context.root, plugin));
+            } else {
+                let package = crate::resolve::package_name(plugin).to_string();
+                contribution.production_packages.insert(package);
+            }
+        }
+    }
+}
+
+/// The app config: `app.json`, or an `app.config.*` read statically.
+fn app_config(root: &Path) -> Value {
+    let json = std::fs::read_to_string(root.join("app.json")).ok();
+    let json = json.and_then(|text| serde_json::from_str(&text).ok());
+    json.or_else(|| {
+        CONFIG_EXTENSIONS.iter().find_map(|extension| {
+            let name = format!("app.config.{extension}");
+            let source = std::fs::read_to_string(root.join(&name)).ok()?;
+            super::static_config(&source, Path::new(&name))
+        })
+    })
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

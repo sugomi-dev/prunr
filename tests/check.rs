@@ -171,6 +171,13 @@ fn production_code_that_imports_an_optional_peer_dependency_is_warned() {
 }
 
 #[test]
+fn the_declaration_files_a_published_package_points_to_are_entries() {
+    let run = check("published-declarations");
+    assert_eq!(run.stdout, "No findings.\n");
+    assert_eq!(run.code, 0);
+}
+
+#[test]
 fn a_workspace_has_its_own_entries_ignored_files_and_ignored_dependencies() {
     let run = check("workspace-config");
     assert_eq!(run.code, 1, "{}", run.stderr);

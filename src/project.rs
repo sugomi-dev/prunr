@@ -1979,6 +1979,40 @@ mod tests {
     }
 
     #[test]
+    fn the_declaration_files_a_published_library_writes_by_hand_are_entries() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{
+                    "name": "orm",
+                    "types": "./lib/legacy.d.ts",
+                    "exports": {
+                        ".": {
+                            "import": { "types": "./lib/index.d.mts", "default": "./lib/index.mjs" },
+                            "require": { "types": "./lib/index.d.ts", "default": "./lib/index.js" }
+                        },
+                        "./built": { "types": "./dist/built.d.ts", "default": "./dist/built.js" }
+                    }
+                }"#,
+            ),
+            ("src/index.js", ""),
+            ("src/index.d.ts", ""),
+            ("src/legacy.d.ts", ""),
+            ("src/built.ts", ""),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        assert_eq!(
+            project.root_entries.iter().collect::<Vec<_>>(),
+            [
+                "src/built.ts",
+                "src/index.d.ts",
+                "src/index.js",
+                "src/legacy.d.ts"
+            ]
+        );
+    }
+
+    #[test]
     fn the_binaries_a_package_declares_are_entries() {
         let dir = project(&[
             (

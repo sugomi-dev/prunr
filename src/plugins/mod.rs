@@ -14,7 +14,10 @@ mod angular;
 mod astro;
 mod chartjs_node_canvas;
 mod compile;
+mod docusaurus;
 mod drizzle;
+mod eleventy;
+mod gatsby;
 mod graphql_codegen;
 mod jest;
 mod knex;
@@ -573,6 +576,9 @@ mod tests {
                 "serverless",
                 "nx",
                 "@graphql-codegen/cli",
+                "@docusaurus/core",
+                "gatsby",
+                "@11ty/eleventy",
                 "postcss",
                 "vite",
                 "react",

@@ -2357,3 +2357,23 @@ fn turbo_nx_lerna_graphql_codegen_and_release_it_configs_are_read() {
         "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn docusaurus_pages_theme_config_plugins_and_its_modules_are_part_of_the_graph() {
+    let run = check("docusaurus");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/Orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() {
+    let run = check("gatsby-and-eleventy");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

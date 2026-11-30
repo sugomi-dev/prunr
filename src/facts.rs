@@ -543,14 +543,28 @@ impl<'a> Analyzer<'_, 'a> {
                 });
             }
         }
+        let guarded = self.guarded(node);
         self.facts.requires.push(Require {
             unused,
             specifier,
             uses: uses.into_iter().collect(),
             esm: false,
             type_only: false,
-            guarded: false,
+            guarded,
         });
+    }
+
+    /// Whether the code at `node` runs on demand (in a function) or has its failure caught (in a
+    /// `try`).
+    fn guarded(&self, node: NodeId) -> bool {
+        self.semantic.nodes().ancestor_kinds(node).any(|kind| {
+            matches!(
+                kind,
+                AstKind::TryStatement(_)
+                    | AstKind::Function(_)
+                    | AstKind::ArrowFunctionExpression(_)
+            )
+        })
     }
 
     /// A `require()` or `import()` at `span` whose specifier is only known at runtime: a pattern
@@ -733,7 +747,7 @@ impl<'a> Analyzer<'_, 'a> {
             unused: Vec::new(),
             esm: true,
             type_only: false,
-            guarded: false,
+            guarded: true,
         });
     }
 

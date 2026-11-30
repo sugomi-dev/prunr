@@ -232,9 +232,27 @@ pub fn check(
     dependencies(project, &live, &tested, &mut findings);
     for id in &live {
         let workspace = &project.workspaces[project.workspace_of(id)];
-        for package in &project.files[id].packages {
+        let file = &project.files[id];
+        // The packages loading the file needs: an import of types, one loaded on demand or one
+        // in a `try` does not need its package.
+        let loaded: BTreeSet<&str> = file
+            .facts
+            .requires
+            .iter()
+            .filter(|require| !require.type_only && !require.guarded)
+            .map(|require| crate::resolve::package_name(&require.specifier))
+            .chain(
+                file.facts
+                    .reexports
+                    .iter()
+                    .filter(|reexport| !reexport.type_only)
+                    .map(|reexport| crate::resolve::package_name(&reexport.specifier)),
+            )
+            .collect();
+        for package in &file.packages {
             if workspace.optional_peers.contains(package)
                 && !workspace.dependencies.contains(package)
+                && loaded.contains(package.as_str())
             {
                 findings.push(Finding::OptionalPeerImport {
                     file: id.clone(),

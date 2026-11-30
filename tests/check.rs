@@ -2402,3 +2402,17 @@ fn vite_plugins_read_their_options_in_the_vite_config() {
         "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn auto_imported_components_and_composables_are_used_where_their_names_are() {
+    let run = check("vue-auto-imports");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/UnusedCard.vue\n\
+         unused-file           src/composables/unused.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}

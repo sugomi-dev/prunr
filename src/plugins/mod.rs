@@ -25,12 +25,15 @@ mod graphql_codegen;
 mod jest;
 mod knex;
 mod mdx;
+mod mise;
 mod mocha;
+mod moon;
 mod nest;
 mod next;
 mod nodemon;
 mod nuxt;
 mod nx;
+mod package_managers;
 mod playwright;
 mod pm2;
 mod postcss;
@@ -43,6 +46,7 @@ mod serverless;
 mod static_config;
 mod svelte;
 mod sveltekit;
+mod taskfile;
 mod tools;
 mod typeorm;
 mod typescript;
@@ -50,6 +54,7 @@ mod vite;
 mod vitepress;
 mod vitest;
 mod vue;
+mod yaml;
 
 pub use compile::{Compiled, Compiler};
 pub use static_config::static_config;
@@ -305,6 +310,12 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     // scripts, runners and hooks
     &bun::Bun,
     &tools::NODE_MODULES_INSPECTOR,
+    &tools::WIREIT,
+    &moon::Moon,
+    &taskfile::Taskfile,
+    &mise::Mise,
+    &package_managers::Pnpm,
+    &package_managers::Yarn,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -643,6 +654,12 @@ mod tests {
                 // scripts, runners and hooks
                 "bun",
                 "node-modules-inspector",
+                "wireit",
+                "@moonrepo/cli",
+                "taskfile",
+                "mise",
+                "pnpm",
+                "yarn",
             ]
         );
     }

@@ -472,6 +472,13 @@ pub const NODE_MODULES_INSPECTOR: Tool = Tool {
     ..BASE
 };
 
+pub const WIREIT: Tool = Tool {
+    name: "wireit",
+    manifest_key: "wireit",
+    command_keys: &["command"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()

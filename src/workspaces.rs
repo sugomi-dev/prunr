@@ -250,6 +250,17 @@ mod tests {
     }
 
     #[test]
+    fn json_with_comments_may_end_objects_and_lists_with_a_comma() {
+        // `wrangler.jsonc`, `tsconfig.json`: JSONC allows a comma before `}` and `]`.
+        let text = "{\n  \"main\": \"src/index.ts\", // the worker\n  \"list\": [1, 2,],\n  \"s\": \",}\",\n}\n";
+        let value: Value = serde_json::from_str(&without_comments(text)).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "main": "src/index.ts", "list": [1, 2], "s": ",}" })
+        );
+    }
+
+    #[test]
     fn rush_names_each_project_folder_in_rush_json_with_comments() {
         assert_eq!(
             found((

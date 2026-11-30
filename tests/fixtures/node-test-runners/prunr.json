@@ -1,1 +1,1 @@
-{ "entries": { "production": [] } }
+{ "entries": { "production": ["src/index.ts"] } }

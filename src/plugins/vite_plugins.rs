@@ -1,6 +1,7 @@
 //! Vite plugins whose options in `vite.config.*` name the app's files: the pages
 //! (`vite-plugin-pages`) and layouts (`vite-plugin-vue-layouts-next`) folders, the service worker
-//! `vite-plugin-pwa` builds, and the inputs of `laravel-vite-plugin`. Their virtual modules
+//! `vite-plugin-pwa` builds, the inputs of `laravel-vite-plugin`, and the SolidStart entries
+//! of `@solidjs/vite-plugin`. Their virtual modules
 //! (`~pages`, `~icons/...`) are not files, and the icon sets `unplugin-icons` loads by name are
 //! used.
 
@@ -154,6 +155,101 @@ impl Plugin for Icons {
     }
 }
 
+/// The extensions of a SolidStart entry.
+const SOLID_ENTRY: &[&str] = &["tsx", "jsx", "ts", "js", "mjs", "tsrx"];
+
+/// The options of SolidStart's `start`, in order, with the file each stands for by convention
+/// and its stem, when it has one.
+const SOLID_START: &[(&str, Option<&str>, Option<&str>)] = &[
+    ("app", Some("src/{App,app}.{tsx,jsx,ts,js,tsrx}"), None),
+    ("document", Some("src/Document.{tsx,jsx,tsrx}"), None),
+    (
+        "entryServer",
+        Some("src/entry-server.{tsx,jsx,ts,js,mjs,tsrx}"),
+        Some("src/entry-server"),
+    ),
+    (
+        "entryClient",
+        Some("src/entry-client.{tsx,jsx,ts,js,mjs,tsrx}"),
+        Some("src/entry-client"),
+    ),
+    ("middleware", None, None),
+    ("instrument", None, None),
+    ("setup", None, None),
+    ("env", Some("env.{ts,js}"), None),
+];
+
+/// `@solidjs/vite-plugin`: with `start` on, SolidStart loads its entries by convention (the app,
+/// the document, the server and client entries, `env`), or from the paths `start` gives; `ssr`
+/// decides which it loads. `serverFunctions.configure` is loaded either way. Without a Vite
+/// config, every conventional entry is one.
+pub struct Solid;
+
+impl Plugin for Solid {
+    fn name(&self) -> &'static str {
+        "@solidjs/vite-plugin"
+    }
+
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        let Some((name, source)) = vite::config(context.root) else {
+            let all = SOLID_START.iter().filter_map(|(_, glob, _)| *glob);
+            contribution.production.extend(all.map(str::to_string));
+            return;
+        };
+        let config = super::static_config(&source, Path::new(&name)).unwrap_or_default();
+        let root = super::normalize(Path::new(config["root"].as_str().unwrap_or(".")));
+        let options = super::static_config::calls(&source, Path::new(&name), |source, _| {
+            source == self.name()
+        });
+        let mut found: Vec<String> = Vec::new();
+        for options in options.iter().filter(|options| options.is_object()) {
+            let configure = options["serverFunctions"]["configure"].as_str();
+            found.extend(configure.map(globset::escape));
+            let start = &options["start"];
+            if start.is_null() || *start == false {
+                continue;
+            }
+            let authored = |key: &str, stem: Option<&str>| {
+                start[key].is_string()
+                    || stem.is_some_and(|stem| {
+                        SOLID_ENTRY.iter().any(|extension| {
+                            let file = Path::new(&root).join(format!("{stem}.{extension}"));
+                            context.root.join(file).is_file()
+                        })
+                    })
+            };
+            let ssr = &options["ssr"];
+            let mut skip: Vec<&str> = Vec::new();
+            if ssr.is_null() || *ssr == false {
+                skip.extend(["entryServer", "setup"]);
+                if authored("entryClient", SOLID_START[3].2) {
+                    skip.push("app");
+                }
+            } else if *ssr == true
+                && authored("entryServer", SOLID_START[2].2)
+                && authored("entryClient", SOLID_START[3].2)
+            {
+                skip.extend(["app", "document"]);
+            }
+            for (key, glob, _) in SOLID_START.iter().filter(|(key, ..)| !skip.contains(key)) {
+                match (start[key].as_str(), glob) {
+                    (Some(path), _) => found.push(globset::escape(path)),
+                    (None, Some(glob)) if !(*key == "env" && start[key] == false) => {
+                        found.push(glob.to_string());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for glob in found {
+            let glob = super::normalize(&Path::new(&root).join(glob));
+            if !contribution.production.contains(&glob) {
+                contribution.production.push(glob);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::*;
@@ -242,6 +338,74 @@ mod tests {
                 "resources/js/ssr.js",
             ])
         );
+    }
+
+    #[test]
+    fn solid_start_entries_follow_start_and_ssr() {
+        let config = |options: &str| {
+            format!(
+                r#"import {{ solid }} from "@solidjs/vite-plugin";
+                   export default {{ root: "web", plugins: [solid({options})] }};"#
+            )
+        };
+        let entries = |options: &str, files: &[(&str, &str)]| {
+            let mut files = files.to_vec();
+            let source = config(options);
+            files.push(("vite.config.ts", &source));
+            let dir = project(&files);
+            setup(dir.path(), &declared(&["@solidjs/vite-plugin"]), &json!({})).production
+        };
+        assert_eq!(
+            entries(r#"{ serverFunctions: { configure: "src/fns.ts" } }"#, &[]),
+            strings(&["web/src/fns.ts"])
+        );
+        assert_eq!(
+            entries(
+                r#"{ serverFunctions: { configure: "src/fns.ts" } }), solid({ serverFunctions: { configure: "src/fns.ts" } }"#,
+                &[]
+            ),
+            strings(&["web/src/fns.ts"])
+        );
+        assert!(entries("{ start: false }", &[]).is_empty());
+        // Without `ssr`: no server entry, and the app only without a client entry.
+        assert_eq!(
+            entries("{ start: true }", &[]),
+            strings(&[
+                "web/src/{App,app}.{tsx,jsx,ts,js,tsrx}",
+                "web/src/Document.{tsx,jsx,tsrx}",
+                "web/src/entry-client.{tsx,jsx,ts,js,mjs,tsrx}",
+                "web/env.{ts,js}",
+            ])
+        );
+        assert_eq!(
+            entries(
+                "{ start: { env: false } }",
+                &[("web/src/entry-client.jsx", "")]
+            ),
+            strings(&[
+                "web/src/Document.{tsx,jsx,tsrx}",
+                "web/src/entry-client.{tsx,jsx,ts,js,mjs,tsrx}",
+            ])
+        );
+        // With `ssr` and both entries authored, neither the app nor the document.
+        assert_eq!(
+            entries(
+                r#"{ ssr: true, start: { entryServer: "src/server.tsx", middleware: "src/mw.ts", env: "env.ts" } }"#,
+                &[("web/src/entry-client.tsx", "")]
+            ),
+            strings(&[
+                "web/src/server.tsx",
+                "web/src/entry-client.{tsx,jsx,ts,js,mjs,tsrx}",
+                "web/src/mw.ts",
+                "web/env.ts",
+            ])
+        );
+        let all = entries(r#"{ ssr: "stream", start: {} }"#, &[]);
+        assert_eq!(all.len(), 5);
+        assert!(entries(r#""x""#, &[]).is_empty());
+        let dir = project(&[]);
+        let found = setup(dir.path(), &declared(&["@solidjs/vite-plugin"]), &json!({}));
+        assert_eq!(found.production.len(), 5);
     }
 
     #[test]

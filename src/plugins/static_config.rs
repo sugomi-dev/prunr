@@ -6,8 +6,8 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    ArrayExpressionElement, AssignmentTarget, BinaryOperator, BindingPattern, Declaration,
-    Expression, ImportDeclarationSpecifier, ObjectPropertyKind, Program, Statement,
+    ArrayExpressionElement, ArrowFunctionBody, AssignmentTarget, BinaryOperator, BindingPattern,
+    Declaration, Expression, ImportDeclarationSpecifier, ObjectPropertyKind, Program, Statement,
     VariableDeclaration,
 };
 use oxc_parser::Parser;
@@ -75,19 +75,62 @@ fn module_exports<'s, 'a>(statement: &'s Statement<'a>) -> Option<&'s Expression
 /// runtime is `null`. `None` when the file does not export an object.
 pub fn static_config(source: &str, path: &Path) -> Option<Value> {
     parse(source, path, |program, scope| {
-        let mut exported = None;
-        for statement in &program.body {
-            match statement {
-                Statement::ExportDefaultDeclaration(export) => {
-                    exported = export.declaration.as_expression();
-                }
-                statement => exported = module_exports(statement).or(exported),
+        object(exported(program)?, scope)
+    })
+    .flatten()
+}
+
+/// What a file exports: its `export default` or `module.exports`, the last one it has.
+fn exported<'s, 'a>(program: &'s Program<'a>) -> Option<&'s Expression<'a>> {
+    let mut exported = None;
+    for statement in &program.body {
+        match statement {
+            Statement::ExportDefaultDeclaration(export) => {
+                exported = export.declaration.as_expression();
             }
+            statement => exported = module_exports(statement).or(exported),
         }
-        match value(exported?, scope) {
-            object @ Value::Object(_) => Some(object),
-            _ => None,
+    }
+    exported
+}
+
+/// The JSON of an expression that is an object.
+fn object(expression: &Expression, scope: &Scope) -> Option<Value> {
+    match value(expression, scope) {
+        object @ Value::Object(_) => Some(object),
+        _ => None,
+    }
+}
+
+/// The object a configuration file exports through a function that returns it, maybe passed to
+/// a helper, read like [`static_config`]: `export default configure((ctx) => ({ ... }))`,
+/// `module.exports = function () { return { ... }; }`. Only the function's last `return` at its
+/// top level is read. `None` when there is no such object.
+pub fn returned_config(source: &str, path: &Path) -> Option<Value> {
+    parse(source, path, |program, scope| {
+        let mut function = exported(program)?.get_inner_expression();
+        if let Expression::CallExpression(call) = function
+            && let [argument] = call.arguments.as_slice()
+        {
+            function = argument.as_expression()?.get_inner_expression();
         }
+        let body = match function {
+            Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
+                ArrowFunctionBody::FunctionBody(body) => body,
+                body => return object(body.as_expression()?, scope),
+            },
+            Expression::FunctionExpression(function) => function.body.as_ref()?,
+            _ => return None,
+        };
+        let returned = body
+            .statements
+            .iter()
+            .rev()
+            .find_map(|statement| match statement {
+                Statement::ReturnStatement(statement) => statement.argument.as_ref(),
+                _ => None,
+            });
+        object(returned?, scope)
     })
     .flatten()
 }
@@ -393,6 +436,42 @@ mod tests {
             ),
             Some(json!({ "m": "./db" }))
         );
+    }
+
+    #[test]
+    fn the_object_an_exported_function_returns_is_the_config() {
+        let read = |source: &str| returned_config(source, Path::new("quasar.config.ts"));
+        assert_eq!(
+            read("export default configure((ctx) => ({ a: 1 }));"),
+            Some(json!({ "a": 1.0 }))
+        );
+        assert_eq!(
+            read(
+                "module.exports = configure(function (ctx) { const b = 2; if (ctx) { return {}; } return { b }; });"
+            ),
+            Some(json!({ "b": null }))
+        );
+        assert_eq!(
+            read("export default (ctx) => { log(ctx); return { c: true } as Config; };"),
+            Some(json!({ "c": true }))
+        );
+        assert_eq!(
+            read("export default () => { return { d: 1 }; function f() {} };"),
+            Some(json!({ "d": 1.0 }))
+        );
+        for source in [
+            "export default configure(() => 1);",
+            "export default configure(() => { return; });",
+            "export default configure(() => {});",
+            "export default configure(...functions);",
+            "export default configure(a, b);",
+            "export default { d: 1 };",
+            "export default configure(function () { return []; });",
+            "export function f() {}",
+            "export default (",
+        ] {
+            assert_eq!(read(source), None, "{source}");
+        }
     }
 
     #[test]

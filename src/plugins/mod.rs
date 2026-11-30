@@ -27,12 +27,16 @@ mod mdx;
 mod mocha;
 mod nest;
 mod next;
+mod nitro;
 mod nodemon;
 mod nuxt;
+mod nuxt_i18n;
 mod nx;
 mod playwright;
 mod pm2;
 mod postcss;
+mod quasar;
+mod qwik;
 mod react;
 mod react_router;
 mod runners;
@@ -46,11 +50,13 @@ mod tools;
 mod typeorm;
 mod typescript;
 mod unplugin;
+mod vike;
 mod vite;
 mod vite_plugins;
 mod vitepress;
 mod vitest;
 mod vue;
+mod wxt;
 
 pub use compile::{Compiled, Compiler};
 pub use static_config::static_config;
@@ -314,6 +320,13 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &unplugin::AutoImport,
     &unplugin::VueRouter,
     &unplugin::VueMarkdown,
+    &vite_plugins::Solid,
+    &quasar::Quasar,
+    &qwik::Qwik,
+    &vike::Vike,
+    &nitro::Nitro,
+    &wxt::Wxt,
+    &nuxt_i18n::NuxtI18n,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -660,6 +673,13 @@ mod tests {
                 "unplugin-auto-import",
                 "unplugin-vue-router",
                 "unplugin-vue-markdown",
+                "@solidjs/vite-plugin",
+                "@quasar/app-vite",
+                "@builder.io/qwik",
+                "vike",
+                "nitropack",
+                "wxt",
+                "@nuxtjs/i18n",
             ]
         );
     }

@@ -1,0 +1,11 @@
+{
+  "name": "nuxt-i18n-app",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build"
+  },
+  "devDependencies": {
+    "@nuxtjs/i18n": "^9.0.0",
+    "nuxt": "^3.15.0"
+  }
+}

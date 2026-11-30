@@ -2416,3 +2416,16 @@ fn auto_imported_components_and_composables_are_used_where_their_names_are() {
          errors: 3, warnings: 0\n"
     );
 }
+
+#[test]
+fn quasar_qwik_vike_nitro_wxt_solid_and_nuxt_i18n_files_are_entries_by_convention() {
+    let run = check("web-frameworks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/nitro/server/lib/orphan.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 2, warnings: 0\n"
+    );
+}

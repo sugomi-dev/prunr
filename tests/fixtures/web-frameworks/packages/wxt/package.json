@@ -1,0 +1,11 @@
+{
+  "name": "wxt-extension",
+  "private": true,
+  "scripts": {
+    "build": "wxt build"
+  },
+  "devDependencies": {
+    "@wxt-dev/module-react": "^1.1.0",
+    "wxt": "^0.20.0"
+  }
+}

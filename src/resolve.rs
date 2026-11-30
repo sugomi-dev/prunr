@@ -247,6 +247,32 @@ mod tests {
     }
 
     #[test]
+    fn a_compiled_file_the_tsconfig_does_not_include_has_its_paths_too() {
+        // The bundler resolves an `.mdx` page as it does the TypeScript beside it, though the
+        // tsconfig only includes `**/*.ts` (Fumadocs, Next.js).
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(
+            root.join("tsconfig.json"),
+            r#"{ "compilerOptions": { "paths": { "@/*": ["./*"] } }, "include": ["**/*.ts"] }"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        std::fs::create_dir_all(root.join("content")).unwrap();
+        std::fs::write(root.join("components/image.ts"), "").unwrap();
+        std::fs::write(root.join("content/page.mdx"), "").unwrap();
+        let resolver = Resolver::default();
+        assert_eq!(
+            resolver.resolve(&root.join("content/page.mdx"), "@/components/image"),
+            file(root, "components/image.ts")
+        );
+        assert_eq!(
+            resolver.resolve(&root.join("content/page.mdx"), "@/components/missing"),
+            Target::Package("@/components".into())
+        );
+    }
+
+    #[test]
     fn a_missing_file_is_unresolved() {
         let dir = project();
         assert_eq!(resolve(dir.path(), "./nope"), Target::Unresolved);

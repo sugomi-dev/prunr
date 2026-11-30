@@ -45,6 +45,7 @@ mod sveltekit;
 mod tools;
 mod typeorm;
 mod typescript;
+mod unplugin;
 mod vite;
 mod vite_plugins;
 mod vitepress;
@@ -309,6 +310,10 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &vite_plugins::Laravel,
     &vite_plugins::Icons,
     &tools::VITE_PWA_ASSETS_GENERATOR,
+    &unplugin::VueComponents,
+    &unplugin::AutoImport,
+    &unplugin::VueRouter,
+    &unplugin::VueMarkdown,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -651,6 +656,10 @@ mod tests {
                 "laravel-vite-plugin",
                 "unplugin-icons",
                 "@vite-pwa/assets-generator",
+                "unplugin-vue-components",
+                "unplugin-auto-import",
+                "unplugin-vue-router",
+                "unplugin-vue-markdown",
             ]
         );
     }

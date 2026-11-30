@@ -2429,3 +2429,17 @@ fn quasar_qwik_vike_nitro_wxt_solid_and_nuxt_i18n_files_are_entries_by_conventio
          errors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn a_registered_custom_element_is_used_and_stencil_components_are_entries() {
+    let run = check("web-components");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/stencil/src/components/my-button/orphan.ts\n\
+         unused-export         packages/components/src/my-element.ts: unusedHelper\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}

@@ -1,0 +1,7 @@
+{
+  "name": "stencil-app",
+  "private": true,
+  "scripts": { "build": "stencil build", "test": "stencil test --spec" },
+  "dependencies": { "@stencil/core": "^4.20.0", "open-props": "^1.7.0" },
+  "devDependencies": { "@stencil/sass": "^3.0.0" }
+}

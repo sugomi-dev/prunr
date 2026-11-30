@@ -70,8 +70,9 @@ plano do `prunr fix` só para aquele achado (edita o arquivo, apaga o arquivo ou
 oferecer correções de achados que talvez já não existam.
 
 A extensão do VS Code é empacotada a cada release (`prunr.vsix` anexado à release) e publicada no
-Marketplace e no Open VSX quando o token de cada um (`VSCE_PAT`, `OVSX_PAT`) está nos secrets do
-repositório.
+Marketplace como `sugomi-dev.prunr`, pela política de trusted publishing do publisher `sugomi-dev`
+(o `release.yml` troca o token OIDC do GitHub Actions por uma credencial, sem token nos secrets).
+No Open VSX, que não tem trusted publishing, ela sai quando o `OVSX_PAT` está nos secrets.
 
 ### `prunr init` a partir do Knip em projetos reais
 

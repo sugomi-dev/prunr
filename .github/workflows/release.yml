@@ -181,6 +181,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # The Marketplace trusted publishing policy of the sugomi-dev publisher accepts this
+      # workflow's OIDC token, so publishing there needs no token in the secrets.
+      id-token: write
     defaults:
       run:
         working-directory: editors/vscode
@@ -196,17 +199,16 @@ jobs:
           npm ci --no-audit --no-fund
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npx vsce package --out prunr.vsix
-      # Each marketplace is published to only when its token is set in the repository secrets.
+      # Open VSX has no trusted publishing: it is published to only when its token is set.
       - name: Attach to the release and publish
         if: needs.release-please.outputs.created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           gh release upload "$TAG" prunr.vsix --clobber
-          if [ -n "$VSCE_PAT" ]; then npx vsce publish --packagePath prunr.vsix; fi
+          npx vsce publish --oidc --packagePath prunr.vsix
           if [ -n "$OVSX_PAT" ]; then npx ovsx publish prunr.vsix; fi
 
   smoke:

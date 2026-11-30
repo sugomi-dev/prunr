@@ -23,6 +23,9 @@ inputs:
   production:
     description: Only what goes to production (prunr check --production).
     default: "false"
+  strict:
+    description: Each package held to what it has once installed alone (prunr check --strict).
+    default: "false"
 
 outputs:
   exit-code:
@@ -40,6 +43,7 @@ runs:
         PRUNR_FORMAT: ${{ inputs.format }}
         PRUNR_SINCE: ${{ inputs.since }}
         PRUNR_PRODUCTION: ${{ inputs.production }}
+        PRUNR_STRICT: ${{ inputs.strict }}
       run: |
         args=(check)
         case "$PRUNR_FORMAT" in
@@ -51,6 +55,7 @@ runs:
         esac
         if [ -n "$PRUNR_SINCE" ]; then args+=(--since "$PRUNR_SINCE"); fi
         if [ "$PRUNR_PRODUCTION" = true ]; then args+=(--production); fi
+        if [ "$PRUNR_STRICT" = true ]; then args+=(--strict); fi
         set +e
         npx --yes "@prunr/prunr@$PRUNR_VERSION" "${args[@]}" > "$RUNNER_TEMP/prunr-output"
         code=$?

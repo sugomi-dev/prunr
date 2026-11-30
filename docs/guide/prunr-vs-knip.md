@@ -28,6 +28,21 @@ O prunr rodou nos 100 projetos. O Knip executa as configurações das ferramenta
 browserify, markdown-it); em outros 8 não rodou porque a instalação das dependências falhou. O
 prunr lê as configurações sem executá-las e não precisa de `node_modules` para rodar.
 
+## Ler sem executar
+
+Para achar as entradas e os pacotes que as ferramentas carregam, o Knip carrega cada
+configuração no Node e recebe o objeto pronto; o prunr faz o parse do arquivo e lê o que está
+escrito nele (valores literais, `path.join`, `__dirname`, concatenações, template literals). É
+uma escolha, com os dois lados:
+
+- **O que o prunr ganha:** roda sem instalar nada, nunca para por causa de uma configuração (o
+  Knip parou em 7 dos 100 projetos), não executa código do projeto (variáveis de ambiente,
+  leitura de arquivos, rede) e leva milissegundos.
+- **O que ele não vê:** o valor de uma configuração montada por código, como um plugin escolhido
+  num `if` ou uma lista de entradas lida de uma pasta. Mesmo nelas, os caminhos citados como
+  texto são lidos ([item 21 do roadmap](../roadmap/21-paths-in-runtime-configs.md)); o resto
+  você declara em `entries` ou em `dependencies.ignore`.
+
 ## Achados
 
 Somando os 85 projetos em que os dois rodaram:
@@ -58,11 +73,10 @@ Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma
 - `prunr fix --test-only`, que apaga o que só os testes usam e lista os imports de teste que
   quebram.
 - `misplaced-dependency` (em `dependencies`, mas só os testes usam) e `circular-import`.
+- Roda sem `node_modules` e sem executar as configurações ([Ler sem executar](#ler-sem-executar)).
 
 ## O que o Knip tem a mais
 
-- Mais plugins (o prunr tem cerca de 65) e configurações em JavaScript executadas: uma
-  configuração montada por função, que o prunr não consegue ler sem executar, ele lê.
-- O modo `--strict` e o relatório de `exports` em namespaces.
+- O relatório de `exports` em namespaces.
 
 Veja também [Migrando do Knip](en/migrating-from-knip.md).

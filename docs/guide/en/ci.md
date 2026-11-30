@@ -39,6 +39,7 @@ step:
 | `format` | `github` | `github` (annotations on the diff), `sarif` (the repository's code scanning; the job needs `security-events: write`) or `markdown` (a table in the job summary). |
 | `since` | | Only what that ref did not have. |
 | `production` | `false` | Only what ships to production. |
+| `strict` | `false` | Each package held to what it has once installed alone ([strict mode](monorepos.md#strict-mode)). |
 
 The step fails when there are findings, and the `exit-code` output gives the check's exit code.
 

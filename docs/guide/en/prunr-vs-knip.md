@@ -28,6 +28,20 @@ an error loading one of them (ESLint, Vite, tRPC, TanStack Query, Excalidraw, br
 markdown-it); on 8 more it did not run because installing the dependencies failed. prunr reads
 configs without running them and does not need `node_modules` to run.
 
+## Reading without running
+
+To find the entries and the packages the tools load, Knip loads each config in Node and gets the
+finished object; prunr parses the file and reads what is written in it (literal values,
+`path.join`, `__dirname`, concatenations, template literals). It is a choice, with two sides:
+
+- **What prunr gains:** it runs without installing anything, never stops on a config (Knip
+  stopped on 7 of the 100 projects), does not run the project's code (environment variables, file
+  reads, network) and takes milliseconds.
+- **What it does not see:** the value of a config built by code, such as a plugin picked in an
+  `if` or a list of entries read from a folder. Even there, paths quoted as text are read
+  ([roadmap item 21](../../roadmap/21-paths-in-runtime-configs.md), in Portuguese); the rest you
+  declare in `entries` or `dependencies.ignore`.
+
 ## Findings
 
 Adding up the 85 projects both ran on:
@@ -56,11 +70,11 @@ Every false positive this check found in prunr became a fixture and a fix.
 - `--since <ref>`, a baseline and `--workspace <folder>` to adopt it on existing code.
 - `prunr fix --test-only`, which deletes what only tests use and lists the test imports it breaks.
 - `misplaced-dependency` (in `dependencies`, but only tests use it) and `circular-import`.
+- It runs without `node_modules` and without running the configs
+  ([Reading without running](#reading-without-running)).
 
 ## What Knip has that prunr does not
 
-- More plugins (prunr has about 65), and JavaScript configs that it runs: a config built by a
-  function, which prunr cannot read without running it, Knip can.
-- The `--strict` mode and reporting exports inside namespaces.
+- Reporting exports inside namespaces.
 
 See also [Migrating from Knip](migrating-from-knip.md).

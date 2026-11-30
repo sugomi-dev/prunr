@@ -176,11 +176,12 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 |---|---|
 | `knip` | `prunr check` |
 | `knip --production` | `prunr check --production` |
+| `knip --strict` | `prunr check --strict` ([strict mode](monorepos.md#strict-mode)) |
 | `knip --fix` | `prunr fix` (`--dry-run` to see the changes first) |
 | `knip --fix --format` | `prunr fix --format` (Biome or Prettier, installed in `node_modules`) |
 | `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
 | the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
-| `--workspace` | No equivalent: the whole repository is checked |
+| `--workspace` | `prunr check --workspace <folder>`: the whole repository is analyzed, only that package's findings are shown ([Monorepos](monorepos.md#one-package-at-a-time)) |
 | `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
 | `--cache`, `--watch` | No equivalent |
 | the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr) ([Editors](editors.md)) |

@@ -64,3 +64,26 @@ total de erros e avisos da saída completa. O `--workspace <pasta>` analisa o re
 porque um export só é morto se nenhum pacote o usa, mas mostra só os achados daquele pacote. Só
 eles contam para o código de saída. Os dois combinam entre si, com `--include`/`--exclude`, com
 `--production` e com o baseline.
+
+## Modo estrito
+
+No repositório, o hoisting faz tudo funcionar: um pacote usa o que a raiz declara, e as
+`devDependencies` de um pacote estão instaladas enquanto você o desenvolve. Quem instala o
+pacote sozinho não tem nada disso. O `prunr check --strict` checa cada pacote como ele fica
+instalado sozinho, como o `--strict` do Knip:
+
+- o código de produção de um pacote precisa que o próprio pacote declare o que importa: o que a
+  raiz declara deixa de valer (`missing-dependency`);
+- o que um pacote publicado entrega (o que o `main`, o `exports` e o `bin` alcançam) precisa
+  estar nas `dependencies` ou nas peer dependencies: uma `devDependency` não é instalada junto. Um
+  import só de tipos pode, porque o TypeScript o apaga, a não ser que um arquivo de declaração
+  publicado (`.d.ts`) o tenha. Scripts de build e outro código que o pacote não entrega continuam
+  podendo usar `devDependencies`;
+- as dependências da raiz servem só aos arquivos da própria raiz, então uma que só os pacotes
+  usam vira `unused-dependency` na raiz;
+- uma peer dependency obrigatória (não marcada como opcional no `peerDependenciesMeta`) que nada
+  usa é `unused-dependency`.
+
+O `--strict` implica o `--production`. Um pacote que empacota as dependências no build (e por
+isso as mantém em `devDependencies`) mostra cada uma como `missing-dependency`: liste-as no
+`dependencies.ignore` daquele pacote, ou deixe o `--strict` para os pacotes que não empacotam.

@@ -31,6 +31,8 @@ pub struct Project {
     /// Production entries the frameworks start from by convention (Next.js routes, NestJS main),
     /// and the entry of each package of the repository that is published.
     pub production_files: BTreeSet<FileId>,
+    /// The entries and `bin` commands of the published packages: what whoever installs one runs.
+    pub published_entries: BTreeSet<FileId>,
     /// How many files were parsed.
     pub parsed: usize,
     /// The entries of the pnpm catalogs no `package.json` of the repository takes.
@@ -69,6 +71,8 @@ pub struct Workspace {
     /// Its peer dependencies that `peerDependenciesMeta` marks optional: whoever installs it
     /// may not have them.
     pub optional_peers: BTreeSet<String>,
+    /// Its other peer dependencies: whoever installs it must have them.
+    pub required_peers: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -80,6 +84,8 @@ pub struct File {
     pub edges: Vec<Edge>,
     /// Packages the file requires.
     pub packages: BTreeSet<String>,
+    /// Those of `packages` that only imports of types bring in: gone once TypeScript compiles.
+    pub type_only_packages: BTreeSet<String>,
     /// Requires that point nowhere: dynamic ones by their source, missing files by specifier.
     pub unresolved: Vec<String>,
     /// Why the file could not be parsed, if it could not: then it has no facts.
@@ -972,8 +978,18 @@ impl Project {
             .into_par_iter()
             .map(|(path, id, facts)| {
                 let mut file = File::default();
+                // The packages imports of types bring in, and those code needs at runtime.
+                let (mut typed, mut runtime) = (BTreeSet::new(), BTreeSet::new());
+                let mut link = |file: &mut File, specifier: &str, type_only: bool| {
+                    let before = std::mem::take(&mut file.packages);
+                    let target = target_of(file, path, specifier);
+                    let found = std::mem::replace(&mut file.packages, before);
+                    if type_only { &mut typed } else { &mut runtime }.extend(found.iter().cloned());
+                    file.packages.extend(found);
+                    target
+                };
                 for require in &facts.requires {
-                    if let Some(target) = target_of(&mut file, path, &require.specifier) {
+                    if let Some(target) = link(&mut file, &require.specifier, require.type_only) {
                         file.edge_lines
                             .entry(target.clone())
                             .or_insert(facts.require_lines[&require.specifier]);
@@ -990,7 +1006,7 @@ impl Project {
                     }
                 }
                 for reexport in &facts.reexports {
-                    if let Some(target) = target_of(&mut file, path, &reexport.specifier) {
+                    if let Some(target) = link(&mut file, &reexport.specifier, reexport.type_only) {
                         file.edge_lines
                             .entry(target.clone())
                             .or_insert(facts.require_lines[&reexport.specifier]);
@@ -1060,6 +1076,7 @@ impl Project {
                     file.packages
                         .insert(crate::resolve::package_name(value).to_string());
                 }
+                file.type_only_packages = typed.difference(&runtime).cloned().collect();
                 file.unresolved
                     .extend(facts.dynamic_requires.iter().cloned());
                 if is_declaration(path) {
@@ -1090,6 +1107,7 @@ impl Project {
         let mut configs: Vec<(usize, FileId)> = Vec::new();
         let mut workspaces = Vec::new();
         let mut production_files = BTreeSet::new();
+        let mut published_entries = BTreeSet::new();
         let mut test_files = BTreeSet::new();
         for (index, ((dir, manifest), plugins)) in
             dirs.iter().zip(&manifests).zip(contributions).enumerate()
@@ -1182,13 +1200,15 @@ impl Project {
                     configs.push((index, id.clone()));
                 }
             }
-            // A published package's entry is its interface to whoever installs it.
             // A published package's entries are its interface to whoever installs it, and the
             // commands in `bin` run whether it is published or not.
+            let bins = package_bins(&resolver, &root, dir, manifest, &paths);
             if !manifest.private {
-                production_files.extend(package_entries(&resolver, &root, dir, manifest, &paths));
+                let entries = package_entries(&resolver, &root, dir, manifest, &paths);
+                published_entries.extend(entries.iter().chain(&bins).cloned());
+                production_files.extend(entries);
             }
-            production_files.extend(package_bins(&resolver, &root, dir, manifest, &paths));
+            production_files.extend(bins);
             workspaces.push(Workspace {
                 dir: dir.clone(),
                 name: manifest.name.clone(),
@@ -1202,6 +1222,12 @@ impl Project {
                 peers: peers(&installed),
                 undeclared_binaries,
                 optional_peers: manifest.optional_peers.clone(),
+                required_peers: manifest
+                    .peer_dependencies
+                    .keys()
+                    .filter(|peer| !manifest.optional_peers.contains(*peer))
+                    .cloned()
+                    .collect(),
             });
         }
         // Like the setup files a config names statically, they are test code the tool loads.
@@ -1224,6 +1250,7 @@ impl Project {
             workspaces,
             test_files,
             production_files,
+            published_entries,
         })
     }
 

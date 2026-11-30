@@ -95,7 +95,7 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 
 | Command | What it does |
 |---|---|
-| `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package. |
+| `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--strict` to also hold each package of a monorepo to its own dependencies, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package. |
 | `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
 | `prunr why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
 | `prunr init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |

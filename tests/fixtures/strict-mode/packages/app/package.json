@@ -1,0 +1,8 @@
+{
+  "name": "@x/app",
+  "private": true,
+  "main": "src/index.js",
+  "dependencies": {
+    "@x/lib": "workspace:*"
+  }
+}

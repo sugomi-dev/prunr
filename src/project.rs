@@ -843,10 +843,16 @@ impl Project {
         let mut analyzed = BTreeMap::new();
         let mut parse_errors = BTreeMap::new();
         for (id, facts) in results {
-            let facts = facts.unwrap_or_else(|message| {
+            let mut facts = facts.unwrap_or_else(|message| {
                 parse_errors.insert(id.clone(), message);
                 Facts::default()
             });
+            // A declaration file only declares types: what it imports is gone at runtime, and
+            // what it cannot resolve (a build folder, a generated file) does not break anything.
+            if is_declaration(Path::new(&id)) {
+                facts.requires.iter_mut().for_each(|r| r.type_only = true);
+                facts.reexports.iter_mut().for_each(|r| r.type_only = true);
+            }
             analyzed.insert(id, facts);
         }
         let esm: BTreeSet<FileId> = analyzed
@@ -1008,6 +1014,9 @@ impl Project {
                 }
                 file.unresolved
                     .extend(facts.dynamic_requires.iter().cloned());
+                if is_declaration(path) {
+                    file.unresolved.clear();
+                }
                 file.parse_error = parse_errors.get(id).cloned();
                 file.facts = facts;
                 (id.clone(), file)

@@ -734,6 +734,7 @@ mod tests {
             root: dir.path(),
             declared: &declared(&[]),
             manifest: &json!({}),
+            files: &[],
         };
         let parser = key("parser", "", "");
         assert_eq!(expand("@a/b/c", &parser, &context).as_deref(), Some("@a/b"));

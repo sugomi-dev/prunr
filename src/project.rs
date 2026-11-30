@@ -438,18 +438,19 @@ fn installed_binaries(dirs: &[PathBuf]) -> BTreeMap<String, String> {
                 _ => packages.push(path),
             }
         }
-        for path in packages {
-            let Ok(text) = std::fs::read_to_string(path.join("package.json")) else {
-                continue;
-            };
-            let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text) else {
-                continue;
-            };
-            let Some(package) = manifest["name"].as_str() else {
-                continue;
-            };
-            let installed = BTreeMap::from([(package.to_string(), Some(manifest.clone()))]);
-            found.extend(binaries(&installed));
+        // Each package.json is read on its own, in parallel; the results keep the order of
+        // `packages`, so the last package to declare a binary still wins.
+        use rayon::prelude::*;
+        let manifests: Vec<(String, serde_json::Value)> = packages
+            .par_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(path.join("package.json")).ok()?;
+                let manifest = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+                Some((manifest["name"].as_str()?.to_string(), manifest))
+            })
+            .collect();
+        for (package, manifest) in manifests {
+            found.extend(binaries(&BTreeMap::from([(package, Some(manifest))])));
         }
     }
     found
@@ -557,15 +558,16 @@ fn peers(
 
 /// The packages each `package.json` under `root` that is not one of the repository's packages
 /// (`dirs`) declares, by its directory. One that is not valid JSON declares nothing.
-fn nested_manifests(root: &Path, dirs: &[String]) -> BTreeMap<String, BTreeSet<String>> {
-    ignore::WalkBuilder::new(root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build()
-        .flatten()
-        .filter(|entry| entry.file_name() == "package.json")
-        .filter_map(|entry| {
-            let dir = file_id(root, entry.path().parent()?)?;
+fn nested_manifests(
+    root: &Path,
+    dirs: &[String],
+    files: &[PathBuf],
+) -> BTreeMap<String, BTreeSet<String>> {
+    files
+        .iter()
+        .filter(|path| path.file_name().is_some_and(|name| name == "package.json"))
+        .filter_map(|path| {
+            let dir = file_id(root, path.parent()?)?;
             let manifest = Manifest::load(root, &dir).ok()?;
             (!dirs.contains(&dir)).then(|| (dir, manifest.declared()))
         })
@@ -614,8 +616,8 @@ fn tracked(root: &Path) -> Vec<String> {
 
 /// The packages the repository keeps in a `node_modules` folder it versions (a test helper in
 /// `test/node_modules/`): part of the project, not dependencies to declare.
-fn vendored(root: &Path) -> BTreeSet<String> {
-    tracked(root)
+fn vendored(tracked: &[String]) -> BTreeSet<String> {
+    tracked
         .iter()
         .filter_map(|path| path.rsplit_once("node_modules/").map(|(_, inside)| inside))
         .map(|inside| crate::resolve::package_name(inside).to_string())
@@ -623,17 +625,19 @@ fn vendored(root: &Path) -> BTreeSet<String> {
 }
 
 /// The source files under `root`, and those with an extension a plugin compiles.
-fn source_files(root: &Path, compiled: &[&str]) -> BTreeMap<PathBuf, FileId> {
-    let walker = ignore::WalkBuilder::new(root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build();
-    let walked = walker.flatten().map(|entry| entry.into_path());
+fn source_files(
+    root: &Path,
+    compiled: &[&str],
+    walked: &[PathBuf],
+    tracked: &[String],
+) -> BTreeMap<PathBuf, FileId> {
+    // The walk finds files; a file git tracks may be gone from the disk.
+    let walked = walked.iter().map(|path| (path.clone(), true));
     // A file git tracks is part of the project even when an ignore pattern matches it
     // (`mocha.js` in .gitignore, for a bundle at the root, also matches `bin/mocha.js`).
-    let tracked = tracked(root).into_iter().map(|path| root.join(path));
+    let tracked = tracked.iter().map(|path| (root.join(path), false));
     let mut files = BTreeMap::new();
-    for path in walked.chain(tracked) {
+    for (path, exists) in walked.chain(tracked) {
         let source = path
             .extension()
             .and_then(|e| e.to_str())
@@ -643,7 +647,12 @@ fn source_files(root: &Path, compiled: &[&str]) -> BTreeMap<PathBuf, FileId> {
         let installed = path
             .components()
             .any(|part| part.as_os_str() == "node_modules");
-        if source && !installed && !is_declaration(&path) && path.is_file() {
+        if source
+            && !installed
+            && !is_declaration(&path)
+            && !files.contains_key(&path)
+            && (exists || path.is_file())
+        {
             let id = file_id(root, &path).expect("walked files are under the root");
             files.insert(path, id);
         }
@@ -759,8 +768,12 @@ impl Project {
     /// `load`, with plugins turned off or on by name (the `plugins` of `prunr.json`).
     pub fn load_with(root: &Path, plugins: &BTreeMap<String, bool>) -> Result<Self, ProjectError> {
         let root = crate::resolve::canonical(root);
+        // The repository's files, walked once: the packages, the plugins and the sources come
+        // from them.
+        let walked = crate::walk::files(&root);
+        let tracked = tracked(&root);
         let dirs: Vec<String> = std::iter::once(String::new())
-            .chain(crate::workspaces::discover(&root))
+            .chain(crate::workspaces::discover(&root, &walked))
             .collect();
         let manifests = dirs
             .iter()
@@ -791,6 +804,7 @@ impl Project {
                         root: &root.join(dir),
                         declared: visible,
                         manifest: &manifest.raw,
+                        files: &walked,
                     },
                     plugins,
                 )
@@ -805,7 +819,8 @@ impl Project {
             .flat_map(|contribution| contribution.compilers.keys())
             .map(String::as_str)
             .collect();
-        let mut paths = source_files(&root, &compiled.into_iter().collect::<Vec<_>>());
+        let compiled: Vec<&str> = compiled.into_iter().collect();
+        let mut paths = source_files(&root, &compiled, &walked, &tracked);
         // Declaration files are not sources, but those a package publishes written by hand
         // (`src/index.d.ts` for `lib/index.d.ts`) are its interface: what they export is used.
         for (dir, manifest) in dirs.iter().zip(&manifests) {
@@ -1138,14 +1153,14 @@ impl Project {
         test_files.extend(config_paths(
             &mut files, &configs, &resolver, &root, &dirs, &paths,
         ));
-        let nested_declared = nested_manifests(&root, &dirs);
+        let nested_declared = nested_manifests(&root, &dirs, &walked);
         let unused_catalog = crate::catalog::unused(&root, &dirs);
         let mut root_entries = package_entries(&resolver, &root, "", &manifests[0], &paths);
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
             report_used_in_file: false,
             unused_catalog,
-            vendored: vendored(&root),
+            vendored: vendored(&tracked),
             nested_declared,
             root_entries,
             root,

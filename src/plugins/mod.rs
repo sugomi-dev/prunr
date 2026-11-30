@@ -46,6 +46,8 @@ pub struct Context<'a> {
     pub declared: &'a BTreeSet<String>,
     /// The whole `package.json`.
     pub manifest: &'a Value,
+    /// Every file of the repository, walked once for all the packages and plugins.
+    pub files: &'a [std::path::PathBuf],
 }
 
 impl Context<'_> {
@@ -478,6 +480,7 @@ pub(crate) mod testing {
                 root,
                 declared: packages,
                 manifest,
+                files: &crate::walk::files(root),
             },
             &BTreeMap::new(),
         )

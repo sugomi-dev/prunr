@@ -16,5 +16,6 @@ pub mod report;
 pub mod resolve;
 pub mod scripts;
 pub mod stylesheets;
+pub mod walk;
 pub mod why;
 pub mod workspaces;

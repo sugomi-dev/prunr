@@ -261,6 +261,23 @@ impl Manifest {
         candidates
     }
 
+    /// The declaration files it publishes (its `types`, `typings` and the `types` of
+    /// `exports`), each with the paths of the hand-written source it may be copied from.
+    fn declaration_candidates(&self) -> Vec<Vec<String>> {
+        let fields = ["types", "typings"].map(|field| self.raw[field].clone());
+        fields
+            .iter()
+            .chain(&self.exports)
+            .flat_map(declarations)
+            .map(|path| {
+                from_build(&path)
+                    .into_iter()
+                    .filter(|candidate| is_declaration(Path::new(candidate)))
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Whether `exports` maps subpaths (`{ ".": ..., "./lib": ... }`) rather than being the
     /// export of `.` itself (a path, or conditions).
     fn has_subpaths(&self) -> bool {
@@ -285,6 +302,19 @@ impl Manifest {
             .filter(|(key, _)| key.starts_with("./"))
             .map(|(_, value)| targets(value).iter().flat_map(|t| from_build(t)).collect())
             .collect()
+    }
+}
+
+/// The declaration files an `exports` value points to: under its `types` conditions, or as a
+/// path.
+fn declarations(value: &serde_json::Value) -> Vec<String> {
+    match value {
+        serde_json::Value::String(path) if is_declaration(Path::new(path)) => vec![path.clone()],
+        serde_json::Value::Object(conditions) => {
+            conditions.values().flat_map(declarations).collect()
+        }
+        serde_json::Value::Array(fallbacks) => fallbacks.iter().flat_map(declarations).collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -331,6 +361,7 @@ fn package_entries(
 ) -> BTreeSet<FileId> {
     std::iter::once(manifest.entry_candidates())
         .chain(manifest.subpath_candidates())
+        .chain(manifest.declaration_candidates())
         .filter_map(|candidates| package_file(resolver, root, dir, &candidates, files))
         .collect()
 }
@@ -775,6 +806,21 @@ impl Project {
             .map(String::as_str)
             .collect();
         let mut paths = source_files(&root, &compiled.into_iter().collect::<Vec<_>>());
+        // Declaration files are not sources, but those a package publishes written by hand
+        // (`src/index.d.ts` for `lib/index.d.ts`) are its interface: what they export is used.
+        for (dir, manifest) in dirs.iter().zip(&manifests) {
+            for candidates in manifest.declaration_candidates() {
+                let found = candidates
+                    .iter()
+                    .map(|candidate| root.join(dir).join(candidate.trim_start_matches("./")))
+                    .find(|path| path.is_file());
+                if let Some(path) = found
+                    && let Some(id) = file_id(&root, &path)
+                {
+                    paths.insert(path, id);
+                }
+            }
+        }
         paths.retain(|path, id| {
             let extension = path
                 .extension()

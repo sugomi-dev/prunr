@@ -218,20 +218,26 @@ impl Server<'_> {
         for (finding, (kind, text, file, line, warning)) in fresh.iter().zip(located) {
             let line = line.map_or(0, |line| line - 1);
             let source = std::fs::read_to_string(self.root.join(&file)).unwrap_or_default();
-            let (start, end) = span(
-                source.lines().nth(line as usize).unwrap_or_default(),
-                finding,
-            );
-            files.entry(file).or_default().push(json!({
-                "range": {
-                    "start": { "line": line, "character": start },
-                    "end": { "line": line, "character": end }
-                },
+            let mut diagnostic = json!({
                 "severity": if warning { 2 } else { 1 },
                 "code": kind,
                 "source": "prunr",
                 "message": text,
-            }));
+            });
+            if let Finding::UnusedFile { .. } = finding {
+                // The whole file, faded as unnecessary: no line of it is the problem.
+                let end = json!({ "line": source.lines().count(), "character": 0 });
+                diagnostic["range"] = json!({ "start": { "line": 0, "character": 0 }, "end": end });
+                diagnostic["tags"] = json!([1]);
+            } else {
+                let text = source.lines().nth(line as usize).unwrap_or_default();
+                let (start, end) = span(text, finding);
+                diagnostic["range"] = json!({
+                    "start": { "line": line, "character": start },
+                    "end": { "line": line, "character": end }
+                });
+            }
+            files.entry(file).or_default().push(diagnostic);
         }
         let located = fresh
             .iter()
@@ -469,6 +475,11 @@ mod tests {
         // A name the line does not have falls back to the line.
         assert_eq!(span("  module.exports = {};  ", &import), (2, 22));
         assert_eq!(span("   ", &import), (3, 3));
+        // So does a finding without a name.
+        let cycle = Finding::CircularImport {
+            cycle: vec!["a.js".into(), "b.js".into()],
+        };
+        assert_eq!(span("\trequire(\"./b\");", &cycle), (1, 16));
     }
 
     #[test]

@@ -1487,6 +1487,68 @@ fn npm_workspaces_are_one_graph_with_dependencies_per_package() {
 }
 
 #[test]
+fn workspace_shows_only_the_findings_of_one_package_on_the_whole_graph() {
+    let run = prunr("workspaces-npm", &["check", "--workspace", "packages/shared"]);
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-export         packages/shared/src/index.js: unused\n\
+         unused-dependency     left-pad (packages/shared)\n\
+         misplaced-dependency  supertest (packages/shared): only tests use it, move it to devDependencies\n\
+         \nerrors: 3, warnings: 0\n",
+        "the export app uses stays alive"
+    );
+    let run = prunr("workspaces-npm", &["check", "--workspace", "./packages/app/"]);
+    assert_eq!(
+        run.stdout,
+        "missing-dependency    packages/app/src/index.js: lodash\n\nerrors: 1, warnings: 0\n"
+    );
+    let run = prunr("workspaces-npm", &["check", "--workspace", "."]);
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let run = prunr("workspaces-npm", &["check", "--workspace", "packages/nope"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: unknown workspace `packages/nope`\n"
+    );
+}
+
+#[test]
+fn summary_counts_the_findings_by_kind_and_by_package() {
+    let run = prunr("workspaces-npm", &["check", "--summary"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-file           1\n\
+         \x20 unused-export         1\n\
+         \x20 unused-dependency     1\n\
+         \x20 misplaced-dependency  1\n\
+         \x20 missing-dependency    1\n\
+         \nby package:\n\
+         \x20 packages/app          1\n\
+         \x20 packages/lib          1\n\
+         \x20 packages/shared       3\n\
+         \nerrors: 5, warnings: 0\n"
+    );
+    let run = prunr("rules-and-ignore", &["check", "--summary"]);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-export         1\n\
+         \x20 circular-import       1\n\
+         \x20 unresolved-require    1\n\
+         \nby package:\n\
+         \x20 .                     3\n\
+         \nerrors: 2, warnings: 1\n"
+    );
+    let run = prunr("clean", &["check", "--summary"]);
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let run = prunr("clean", &["check", "--summary", "--json"]);
+    assert_eq!(run.code, 2, "--summary is an output format");
+}
+
+#[test]
 fn a_root_dependency_only_packages_that_declare_it_themselves_use_is_unused() {
     let run = check("workspace-root-dependencies");
     assert_eq!(run.code, 1);

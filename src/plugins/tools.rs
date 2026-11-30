@@ -568,8 +568,49 @@ fn line_values(source: &str, keys: &[&str]) -> Vec<String> {
 /// The values `keys` take in a YAML source, at any depth: the scalar on the key's line
 /// (`handler: src/a.main`), the items of a flow list (`plugins: [a, b]`) or those of a block list
 /// under it (`- serverless-offline`; `- add:` with options names `add`), unquoted.
-pub(super) fn yaml_values(_source: &str, _keys: &[&str]) -> Vec<String> {
-    Vec::new()
+pub(super) fn yaml_values(source: &str, keys: &[&str]) -> Vec<String> {
+    let unquote = |text: &str| text.trim().trim_matches(['"', '\'']).to_string();
+    let mut found = Vec::new();
+    // The indentation of the key whose block list is being read.
+    let mut list: Option<usize> = None;
+    for line in source.lines() {
+        let line = line.split(" #").next().unwrap_or_default().trim_end();
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        if let Some(depth) = list {
+            match trimmed.strip_prefix("- ") {
+                Some(item) if indent >= depth => {
+                    let name = item.split_once(": ").map_or(item, |(name, _)| name);
+                    found.push(unquote(name.trim_end_matches(':')));
+                    continue;
+                }
+                // The options of an item.
+                _ if indent > depth => continue,
+                _ => list = None,
+            }
+        }
+        let Some((key, value)) = trimmed.split_once(':') else {
+            continue;
+        };
+        if !keys.contains(&key) {
+            continue;
+        }
+        let value = value.trim();
+        match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+            _ if value.is_empty() => list = Some(indent),
+            Some(items) => found.extend(
+                items
+                    .split(',')
+                    .map(unquote)
+                    .filter(|item| !item.is_empty()),
+            ),
+            None => found.push(unquote(value)),
+        }
+    }
+    found
 }
 
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).

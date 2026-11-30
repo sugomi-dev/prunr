@@ -2,7 +2,7 @@
 //! name the file it restarts (`script`) or the command that runs it (`exec`): that file is the
 //! application, a production entry. The commands (`exec`, `events`) are read like scripts.
 
-use super::{Context, Contribution, Plugin};
+use super::{Context, Contribution, Plugin, source_file};
 
 pub struct Nodemon;
 
@@ -11,7 +11,33 @@ impl Plugin for Nodemon {
         "nodemon"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        let config = match &context.manifest["nodemonConfig"] {
+            serde_json::Value::Null => contribution.read(context.root, "nodemon.json"),
+            config => Some(config.clone()),
+        };
+        let Some(config) = config else {
+            return;
+        };
+        contribution.packages.insert(self.name().into());
+        let exec = config["exec"].as_str();
+        // Of the arguments that can name the file a command runs, the first that is one.
+        for run in exec.into_iter().flat_map(crate::scripts::files) {
+            let file = run
+                .candidates
+                .iter()
+                .find_map(|c| source_file(context.root, c));
+            contribution.production.extend(file);
+        }
+        let script = config["script"].as_str();
+        let script = script.and_then(|path| source_file(context.root, path));
+        contribution.production.extend(script);
+        contribution.scripts.extend(exec.map(String::from));
+        if let serde_json::Value::Object(events) = &config["events"] {
+            let commands = events.values().filter_map(|c| c.as_str().map(String::from));
+            contribution.scripts.extend(commands);
+        }
+    }
 }
 
 #[cfg(test)]

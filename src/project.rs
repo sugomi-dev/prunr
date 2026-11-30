@@ -337,7 +337,7 @@ fn targets(value: &serde_json::Value) -> Vec<String> {
 /// it may be compiled from: without the build folder and the folders after it, as they are and
 /// under `src/` and `lib/` (`cjs/index.js`, `src/cjs/index.js`, ..., `src/index.js`,
 /// `lib/index.js`). The resolver finds the `.ts` of a `.js`.
-fn from_build(entry: &str) -> Vec<String> {
+pub(crate) fn from_build(entry: &str) -> Vec<String> {
     let mut candidates = vec![entry.to_string()];
     let segments: Vec<&str> = entry.trim_start_matches("./").split('/').collect();
     if segments.len() > 1 && BUILD_FOLDERS.contains(&segments[0]) {

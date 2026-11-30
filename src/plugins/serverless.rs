@@ -3,7 +3,10 @@
 //! name packages the CLI loads. The configuration is `serverless.yml` (or `.yaml`, `.json`, or a
 //! `serverless.ts`/`.js` read statically).
 
-use super::{Context, Contribution, Plugin};
+use serde_json::Value;
+
+use super::tools::yaml_values;
+use super::{Context, Contribution, Plugin, names, source_file};
 
 pub struct Serverless;
 
@@ -12,7 +15,45 @@ impl Plugin for Serverless {
         "serverless"
     }
 
-    fn contribute(&self, _context: &Context, _contribution: &mut Contribution) {}
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        let yaml = ["serverless.yml", "serverless.yaml"]
+            .iter()
+            .find_map(|name| std::fs::read_to_string(context.root.join(name)).ok());
+        let (handlers, plugins) = match yaml {
+            Some(source) => (
+                yaml_values(&source, &["handler"]),
+                yaml_values(&source, &["plugins"]),
+            ),
+            None => {
+                let Some(config) = contribution.config_file(context.root, &["serverless"]) else {
+                    return;
+                };
+                let handlers = match &config["functions"] {
+                    Value::Object(functions) => functions
+                        .values()
+                        .filter_map(|function| function["handler"].as_str())
+                        .map(String::from)
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let plugins = names(&config["plugins"]).into_iter().map(String::from);
+                (handlers, plugins.collect())
+            }
+        };
+        contribution.packages.insert(self.name().into());
+        for plugin in plugins {
+            contribution.reference(&plugin);
+        }
+        for handler in handlers {
+            // `src/handler.hello`: the file, then the function it exports.
+            let file = handler
+                .rsplit_once('.')
+                .map_or(handler.as_str(), |(f, _)| f);
+            contribution
+                .production
+                .extend(source_file(context.root, file));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -66,6 +107,9 @@ mod tests {
             declared(&["serverless", "serverless-esbuild"])
         );
         assert_eq!(found.files, strings(&["./serverless.ts"]));
+        let dir = project(&[("serverless.json", "{}")]);
+        let found = setup(dir.path(), &declared(&["serverless"]), &json!({}));
+        assert_eq!(found.packages, declared(&["serverless"]));
         let dir = project(&[]);
         let found = setup(dir.path(), &declared(&["serverless"]), &json!({}));
         assert_eq!(found, Default::default());

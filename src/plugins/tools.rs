@@ -456,6 +456,22 @@ pub const RELEASE_IT: Tool = Tool {
     ..BASE
 };
 
+// scripts, runners and hooks
+
+pub const NODE_MODULES_INSPECTOR: Tool = Tool {
+    name: "node-modules-inspector",
+    configs: &[
+        "node-modules-inspector.config.ts",
+        "node-modules-inspector.config.mts",
+        "node-modules-inspector.config.cts",
+        "node-modules-inspector.config.js",
+        "node-modules-inspector.config.mjs",
+        "node-modules-inspector.config.cjs",
+        "node-modules-inspector.config.json",
+    ],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()

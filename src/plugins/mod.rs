@@ -12,6 +12,7 @@ use serde_json::Value;
 
 mod angular;
 mod astro;
+mod bun;
 mod chartjs_node_canvas;
 mod compile;
 mod docusaurus;
@@ -301,6 +302,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    // scripts, runners and hooks
+    &bun::Bun,
+    &tools::NODE_MODULES_INSPECTOR,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -635,7 +639,10 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                // scripts, runners and hooks
+                "bun",
+                "node-modules-inspector",
             ]
         );
     }

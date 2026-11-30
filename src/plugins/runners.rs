@@ -1,9 +1,9 @@
-//! The test runners configured by their command line and conventions: `node --test`, tap, AVA,
-//! lab, tsd and borp. The folders, files or globs a script passes are test files; without any, the
-//! runner's defaults are.
+//! The test runners configured by their command line and conventions: `node --test`,
+//! `tsx --test`, `bun test`, tap, AVA, lab, tsd and borp. The folders, files or globs a script
+//! passes are test files; without any, the runner's defaults are.
 //!
-//! `node --test` needs no package, so this plugin is always enabled; each other runner counts
-//! only when `package.json` declares it.
+//! `node --test` and `bun test` need no package, so this plugin is always enabled; each other
+//! runner counts only when `package.json` declares it.
 
 use super::{Context, Contribution, Plugin};
 
@@ -31,6 +31,26 @@ const RUNNERS: &[Runner] = &[
             "**/test.*",
             "**/test/**",
         ],
+    },
+    Runner {
+        binary: "tsx",
+        package: Some("tsx"),
+        flag: Some("--test"),
+        defaults: &[
+            "**/*.test.*",
+            "**/*-test.*",
+            "**/*_test.*",
+            "**/test-*.*",
+            "**/test.*",
+            "**/test/**",
+        ],
+    },
+    // `bun test`: its subcommand, not a flag.
+    Runner {
+        binary: "bun",
+        package: None,
+        flag: Some("test"),
+        defaults: &["**/*.{test,spec}.*", "**/*_{test,spec}.*"],
     },
     Runner {
         binary: "tap",
@@ -88,12 +108,17 @@ impl Plugin for Runners {
                 {
                     continue;
                 }
-                for arguments in context.arguments(runner.binary) {
-                    if runner
-                        .flag
-                        .is_some_and(|flag| !arguments.iter().any(|a| a == flag))
-                    {
-                        continue;
+                for mut arguments in context.arguments(runner.binary) {
+                    match runner.flag {
+                        // A subcommand comes first, and is not a path.
+                        Some(command) if !command.starts_with('-') => {
+                            if arguments.first().map(String::as_str) != Some(command) {
+                                continue;
+                            }
+                            arguments.remove(0);
+                        }
+                        Some(flag) if !arguments.iter().any(|a| a == flag) => continue,
+                        _ => {}
                     }
                     contribution.test_arguments(context.root, &arguments, runner.defaults);
                     // lab's assertion library, loaded by name.
@@ -149,6 +174,28 @@ mod tests {
         assert_eq!(
             found.tests,
             strings(&["test-d/**", "**/*.test-d.*", "index.test-d.*"])
+        );
+    }
+
+    #[test]
+    fn tsx_runs_tests_with_its_flag_and_bun_with_its_subcommand() {
+        let dir = project(&[]);
+        std::fs::create_dir_all(dir.path().join("test")).unwrap();
+        let manifest = json!({ "scripts": {
+            "a": "tsx --test 'src/**/*.test.ts'",
+            "b": "tsx src/main.ts && bun run test",
+            "c": "bun test",
+            "d": "bun test ./test"
+        } });
+        let found = setup(dir.path(), &declared(&["tsx"]), &manifest);
+        assert_eq!(
+            found.tests,
+            strings(&[
+                "src/**/*.test.ts",
+                "**/*.{test,spec}.*",
+                "**/*_{test,spec}.*",
+                "test/**",
+            ])
         );
     }
 }

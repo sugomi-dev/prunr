@@ -2392,3 +2392,13 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
         "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn vite_plugins_read_their_options_in_the_vite_config() {
+    let run = check("vite-plugins");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

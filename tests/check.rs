@@ -698,6 +698,24 @@ fn baseline_records_the_current_findings() {
 }
 
 #[test]
+fn baseline_records_only_what_the_rules_and_ignore_report() {
+    let dir = copy_tree("rules-and-ignore");
+    let config = dir.path().join("prunr.json");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let text = text.replacen('{', "{\n  \"baseline\": \".prunr-baseline.json\",", 1);
+    std::fs::write(&config, text).unwrap();
+    let run = run_in(dir.path(), &["baseline"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(run.stdout, "wrote .prunr-baseline.json: 2 findings\n");
+    let baseline = std::fs::read_to_string(dir.path().join(".prunr-baseline.json")).unwrap();
+    assert!(baseline.contains("unused-export"), "{baseline}");
+    assert!(baseline.contains("unresolved-require"), "an error under the rules: {baseline}");
+    assert!(!baseline.contains("circular-import"), "a warning under the rules");
+    assert!(!baseline.contains("left-pad"), "off in the rules");
+    assert!(!baseline.contains("stub"), "ignored");
+}
+
+#[test]
 fn baseline_needs_a_baseline_file_in_the_config() {
     let run = prunr("clean", &["baseline"]);
     assert_eq!(run.code, 2);

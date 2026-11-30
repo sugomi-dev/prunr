@@ -2173,6 +2173,19 @@ mod tests {
         assert_eq!(facts.requires[1].uses, [uses(&[], true)]);
     }
 
+    #[test]
+    fn the_jsx_of_a_file_uses_the_classic_factories_it_imports() {
+        let facts = facts_at(
+            "index.tsx",
+            r#"import React from "react"; import { h, Fragment, other } from "preact";
+               export const x = <p />;"#,
+        );
+        assert!(facts.requires[0].unused.is_empty());
+        assert_eq!(facts.requires[1].unused, ["other"]);
+        let facts = facts_at("index.ts", r#"import { h } from "preact";"#);
+        assert_eq!(facts.requires[0].unused, ["h"]);
+    }
+
     // ---- ESM exports ----
 
     #[test]

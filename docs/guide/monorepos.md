@@ -48,3 +48,19 @@ dele, com os caminhos relativos a ela:
 
 As dependências ignoradas de um pacote valem só nele: as de `dependencies.ignore` da raiz valem
 em todos.
+
+## Um pacote de cada vez
+
+Num monorepo com milhares de achados, dá para resolver pacote por pacote:
+
+```sh
+prunr check --summary                      # quantos achados há de cada tipo e em cada pacote
+prunr check --workspace packages/api       # só os achados de packages/api
+prunr check --workspace .                  # só os do pacote raiz
+```
+
+O `--summary` conta os achados por tipo e por pacote (`.` é o pacote raiz) e termina com o mesmo
+total de erros e avisos da saída completa. O `--workspace <pasta>` analisa o repositório inteiro,
+porque um export só é morto se nenhum pacote o usa, mas mostra só os achados daquele pacote. Só
+eles contam para o código de saída. Os dois combinam entre si, com `--include`/`--exclude`, com
+`--production` e com o baseline.

@@ -203,6 +203,20 @@ impl Finding {
             | Self::UnusedCatalogEntry { .. } => vec![],
         }
     }
+
+    /// The directory of the package of the repository the finding is in: empty for the root
+    /// one. A cycle is in the package of its first file; a catalog entry, in the root.
+    pub fn workspace<'a>(&'a self, project: &'a Project) -> &'a str {
+        let dir = |file: &FileId| project.workspaces[project.workspace_of(file)].dir.as_str();
+        match self {
+            Self::UnusedDependency { workspace, .. }
+            | Self::MisplacedDependency { workspace, .. }
+            | Self::MissingBinary { workspace, .. } => workspace.as_deref().unwrap_or_default(),
+            Self::UnusedCatalogEntry { .. } => "",
+            Self::CircularImport { cycle } => dir(&cycle[0]),
+            finding => dir(finding.files()[0]),
+        }
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -232,9 +246,27 @@ pub fn check(
     dependencies(project, &live, &tested, &mut findings);
     for id in &live {
         let workspace = &project.workspaces[project.workspace_of(id)];
-        for package in &project.files[id].packages {
+        let file = &project.files[id];
+        // The packages loading the file needs: an import of types, one loaded on demand or one
+        // in a `try` does not need its package.
+        let loaded: BTreeSet<&str> = file
+            .facts
+            .requires
+            .iter()
+            .filter(|require| !require.type_only && !require.guarded)
+            .map(|require| crate::resolve::package_name(&require.specifier))
+            .chain(
+                file.facts
+                    .reexports
+                    .iter()
+                    .filter(|reexport| !reexport.type_only)
+                    .map(|reexport| crate::resolve::package_name(&reexport.specifier)),
+            )
+            .collect();
+        for package in &file.packages {
             if workspace.optional_peers.contains(package)
                 && !workspace.dependencies.contains(package)
+                && loaded.contains(package.as_str())
             {
                 findings.push(Finding::OptionalPeerImport {
                     file: id.clone(),

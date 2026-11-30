@@ -56,6 +56,9 @@ pub struct Key {
     /// `@babel/preset-env`). Empty for full names.
     pub prefix: &'static str,
     pub scoped_prefix: &'static str,
+    /// Whether the packages are the keys of an object (release-it's
+    /// `plugins: { "@release-it/bumper": { ... } }`).
+    pub object_keys: bool,
 }
 
 const fn key(name: &'static str, prefix: &'static str, scoped_prefix: &'static str) -> Key {
@@ -63,6 +66,7 @@ const fn key(name: &'static str, prefix: &'static str, scoped_prefix: &'static s
         name,
         prefix,
         scoped_prefix,
+        object_keys: false,
     }
 }
 
@@ -420,6 +424,38 @@ pub const LEFTHOOK: Tool = Tool {
     ..BASE
 };
 
+pub const TURBO: Tool = Tool {
+    name: "turbo",
+    configs: &["turbo.json", "turbo.jsonc"],
+    ..BASE
+};
+
+pub const LERNA: Tool = Tool {
+    name: "lerna",
+    configs: &["lerna.json"],
+    ..BASE
+};
+
+pub const RELEASE_IT: Tool = Tool {
+    name: "release-it",
+    configs: &[
+        ".release-it.json",
+        ".release-it.js",
+        ".release-it.cjs",
+        ".release-it.mjs",
+        ".release-it.ts",
+        ".release-it.yaml",
+        ".release-it.yml",
+    ],
+    manifest_key: "release-it",
+    keys: &[Key {
+        object_keys: true,
+        ..key("plugins", "", "")
+    }],
+    command_keys: &["hooks"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -494,7 +530,13 @@ impl Tool {
             Value::Object(object) => {
                 for (name, value) in object {
                     if let Some(key) = self.keys.iter().find(|key| key.name == name) {
-                        for item in named(value) {
+                        let items = match (key.object_keys, value) {
+                            (true, Value::Object(object)) => {
+                                object.keys().map(String::as_str).collect()
+                            }
+                            _ => named(value),
+                        };
+                        for item in items {
                             contribution.packages.extend(expand(item, key, context));
                         }
                     }
@@ -563,6 +605,54 @@ fn line_values(source: &str, keys: &[&str]) -> Vec<String> {
         .map(|(_, value)| value.trim().trim_matches(['"', '\'']).to_string())
         .filter(|value| !value.is_empty())
         .collect()
+}
+
+/// The values `keys` take in a YAML source, at any depth: the scalar on the key's line
+/// (`handler: src/a.main`), the items of a flow list (`plugins: [a, b]`) or those of a block list
+/// under it (`- serverless-offline`; `- add:` with options names `add`), unquoted.
+pub(super) fn yaml_values(source: &str, keys: &[&str]) -> Vec<String> {
+    let unquote = |text: &str| text.trim().trim_matches(['"', '\'']).to_string();
+    let mut found = Vec::new();
+    // The indentation of the key whose block list is being read.
+    let mut list: Option<usize> = None;
+    for line in source.lines() {
+        let line = line.split(" #").next().unwrap_or_default().trim_end();
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        if let Some(depth) = list {
+            match trimmed.strip_prefix("- ") {
+                Some(item) if indent >= depth => {
+                    let name = item.split_once(": ").map_or(item, |(name, _)| name);
+                    found.push(unquote(name.trim_end_matches(':')));
+                    continue;
+                }
+                // The options of an item.
+                _ if indent > depth => continue,
+                _ => list = None,
+            }
+        }
+        let Some((key, value)) = trimmed.split_once(':') else {
+            continue;
+        };
+        if !keys.contains(&key) {
+            continue;
+        }
+        let value = value.trim();
+        match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+            _ if value.is_empty() => list = Some(indent),
+            Some(items) => found.extend(
+                items
+                    .split(',')
+                    .map(unquote)
+                    .filter(|item| !item.is_empty()),
+            ),
+            None => found.push(unquote(value)),
+        }
+    }
+    found
 }
 
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).
@@ -657,7 +747,7 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
 mod tests {
     use super::super::Context;
     use super::super::testing::*;
-    use super::{expand, key, line_values};
+    use super::{expand, key, line_values, yaml_values};
     use serde_json::json;
 
     #[test]
@@ -670,6 +760,44 @@ mod tests {
         let found = setup(dir.path(), &declared(&["wrangler"]), &json!({}));
         assert_eq!(found.production, strings(&["src/worker.ts"]));
         assert!(found.packages.contains("wrangler"));
+    }
+
+    #[test]
+    fn release_it_plugins_are_keys_its_hooks_commands_and_turbo_and_lerna_are_used() {
+        let dir = project(&[
+            (
+                ".release-it.json",
+                r#"{
+                    "plugins": { "@release-it/conventional-changelog": { "preset": "angular" }, "release-it-pnpm": {} },
+                    "hooks": { "before:init": ["npm test"], "after:bump": "auto-changelog -p" }
+                }"#,
+            ),
+            ("turbo.json", "{}"),
+            ("lerna.json", "{}"),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.packages,
+            declared(&[
+                "@release-it/conventional-changelog",
+                "lerna",
+                "release-it",
+                "release-it-pnpm",
+                "turbo",
+            ])
+        );
+        assert_eq!(found.scripts, strings(&["npm test", "auto-changelog -p"]));
+    }
+
+    #[test]
+    fn yaml_values_take_scalars_flow_lists_and_block_lists_at_any_depth() {
+        let source = "# top\nplugins: [a, 'b', ]\nother:\n  plugins:\n    - c # comment\n\n    \
+                      - d:\n        x: 1\n    - e: { y: 2 }\n  next: 1\nlast:\n  handler: \"f\"\n\
+                      plugins:\n- g\nnot yaml\n";
+        assert_eq!(
+            yaml_values(source, &["plugins", "handler"]),
+            ["a", "b", "c", "d", "e", "f", "g"]
+        );
     }
 
     #[test]
@@ -734,6 +862,7 @@ mod tests {
             root: dir.path(),
             declared: &declared(&[]),
             manifest: &json!({}),
+            files: &[],
         };
         let parser = key("parser", "", "");
         assert_eq!(expand("@a/b/c", &parser, &context).as_deref(), Some("@a/b"));

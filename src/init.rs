@@ -108,6 +108,27 @@ fn is_test(pattern: &str) -> bool {
             .any(|infix| pattern.contains(infix))
 }
 
+/// The extensions of the files the plugins compile into modules (Vue, Svelte, Astro, MDX and
+/// VitePress pages).
+const COMPILED: &[&str] = &["vue", "svelte", "astro", "mdx", "md"];
+
+/// Whether an entry pattern can name a file prunr reads: Knip compiles stylesheets and other
+/// files to find their imports, and an entry of those matches no source in prunr.
+fn reads(pattern: &str) -> bool {
+    let name = pattern
+        .trim_end_matches('!')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    match name.rsplit_once('.') {
+        Some((_, extension)) if extension.chars().all(|c| c.is_ascii_alphanumeric()) => {
+            crate::project::source_extensions().contains(&extension)
+                || COMPILED.contains(&extension)
+        }
+        _ => true,
+    }
+}
+
 /// Translates one level of a Knip config: the root, or a workspace at `prefix`. `at` names
 /// where its keys are, for what is left out.
 fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip) {
@@ -117,7 +138,7 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
             "$schema" => {}
             "entry" => {
                 for pattern in crate::plugins::names(value) {
-                    if pattern.starts_with('!') {
+                    if pattern.starts_with('!') || !reads(pattern) {
                         knip.left_out.push(format!("{at}entry {pattern}"));
                         continue;
                     }
@@ -418,7 +439,7 @@ mod tests {
                 r#"{
                     // Knip's config, with comments and trailing commas
                     "$schema": "https://unpkg.com/knip@5/schema.json",
-                    "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**"],
+                    "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**", "docs/{styles,print}.scss", "pages/**/*.vue", "*.{js,cjs}"],
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
                     "rules": { "types": "off", "dependencies": "warn", "nsTypes": "off", "files": 1, "optionalPeerDependencies": "off" },
@@ -431,7 +452,7 @@ mod tests {
             serde_json::json!({
                 "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
                 "entries": {
-                    "production": ["scripts/*.ts", "src/server.ts"],
+                    "production": ["*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
                 },
                 "dependencies": { "ignore": ["left-pad"] },
@@ -446,7 +467,12 @@ mod tests {
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            ["entry !src/gen/**", "rules.files"].map(String::from)
+            [
+                "entry !src/gen/**",
+                "entry docs/{styles,print}.scss",
+                "rules.files"
+            ]
+            .map(String::from)
         );
     }
 

@@ -276,13 +276,115 @@ sem script que o rode, e os pacotes que a configuração nomeia também:
 - **TypeDoc:** `typedoc.json`, `typedoc.jsonc`, `typedoc.config.*` ou a chave `typedocOptions`
   do `package.json`; o `plugin` nomeia pacotes, e os `entryPoints` são entradas de produção.
 
-## changesets e semantic-release
+## changesets, semantic-release e release-it
 
 - **changesets** (`@changesets/cli`): o `.changeset/config.json`; o `changelog` nomeia um
   pacote.
 - **semantic-release:** `.releaserc` (e `.json`, `.yaml`, `.yml`, `.js`, `.cjs`, `.mjs`),
   `release.config.*` ou a chave `release` do `package.json`; os `plugins` e o `extends` nomeiam
   pacotes.
+- **release-it:** `.release-it.json` (e `.js`, `.cjs`, `.mjs`, `.ts`, `.yaml`, `.yml`) ou a
+  chave `release-it` do `package.json`; as chaves de `plugins` são pacotes, e os comandos de
+  `hooks` são lidos como scripts.
+
+## Turborepo, Lerna e Nx
+
+- **Turborepo** (`turbo`) e **Lerna:** com `turbo.json` (ou `.jsonc`) ou `lerna.json`, o pacote
+  da ferramenta conta como usado.
+- **Nx:** com `nx` declarado, os `project.json` do repositório inteiro (fora de `node_modules`) e
+  o `nx.json` são lidos. O pacote do `executor` de cada target (`@nx/vite:build` é `@nx/vite`) e
+  o de cada item de `plugins` contam como usados, também em `targetDefaults`; o `main` de um
+  target (também com `{projectRoot}`) é entrada de produção; e o `command`/`commands` de
+  `nx:run-commands` são lidos como scripts.
+
+## Knex, Sequelize CLI e TypeORM
+
+Migrations, seeds e models são carregados lendo uma pasta, sem `import`. São entradas de
+produção, porque rodam contra o banco de produção.
+
+- **Knex:** com um `knexfile.*` (código de ferramenta), todo arquivo do `migrations.directory` e
+  do `seeds.directory` de cada ambiente (`./migrations` e `./seeds` por padrão). O `client` de
+  cada ambiente (`pg`, `postgresql`, `mysql2`, `mssql`...) é o pacote do driver que o Knex
+  carrega pelo nome, um uso de produção.
+- **Sequelize CLI** (`sequelize-cli`): todo arquivo de `migrations/`, `seeders/` e `models/`, ou
+  das pastas que o `.sequelizerc` (código de ferramenta) dá em `migrations-path`, `seeders-path`
+  e `models-path`. Um `config` em JavaScript é código de ferramenta.
+- **TypeORM:** os globs de `entities`, `migrations` e `subscribers` do `ormconfig.*` (código de
+  ferramenta) e do `new DataSource({ ... })` do arquivo que a CLI recebe com `-d`/`--dataSource`
+  (código de ferramenta) ou de um `data-source.*` na raiz ou em `src/`. Um glob numa pasta de
+  build (`dist/migration/*.js`) é procurado nas fontes (`src/migration/*.{js,ts}`).
+
+Caminhos montados com `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirname + "/x"` ou
+`` `${__dirname}/x` `` também são lidos, relativos à pasta do arquivo.
+
+## PM2, nodemon e Serverless
+
+- **PM2:** o `script` de cada app do `ecosystem.config.*` (código de ferramenta), ou da config que
+  um script inicia com `pm2 start`/`pm2-runtime start`, é entrada de produção (relativo ao seu
+  `cwd`; um caminho numa pasta de build, como `dist/server.js`, é procurado nas fontes). Um
+  arquivo que um script inicia direto (`pm2 start server.js`) também.
+- **nodemon:** o arquivo que o `exec` (`ts-node src/dev.ts`) ou o `script` do `nodemon.json` ou da
+  chave `nodemonConfig` do `package.json` roda é entrada de produção; o `exec` e os comandos de
+  `events` são lidos como scripts.
+- **Serverless** (`serverless`): o `handler` de cada função do `serverless.yml` (ou `.yaml`,
+  `.json`, ou um `serverless.ts`/`.js` lido estaticamente) é entrada de produção:
+  `src/handler.hello` é o arquivo `src/handler`, cujo `hello` é a interface. Os `plugins` contam
+  como usados.
+
+## GraphQL Code Generator
+
+Com `@graphql-codegen/cli` declarado, o prunr lê a config dele (`codegen.ts`, `.js`, `.json`,
+`.yml` ou `.yaml`, `.codegenrc.*`, a chave `codegen` do `package.json`, ou a que um script passa
+com `--config`). Os `plugins` e os `preset`s contam como usados, também na forma curta da CLI
+(`typescript` é `@graphql-codegen/typescript`, o preset `client` é
+`@graphql-codegen/client-preset`), e os módulos de `require` também. Os comandos de `hooks`
+(`afterAllFileWrite: prettier --write`) são lidos como scripts. Uma config em JavaScript ou
+TypeScript é código de ferramenta.
+
+## Docusaurus, Gatsby e Eleventy
+
+Esses sites são montados por código que nenhum arquivo importa, então a config e as páginas são
+entradas de produção e o que a config nomeia conta como uso de produção:
+
+- **Docusaurus** (`@docusaurus/core`): `docusaurus.config.*`, `sidebars.*`, `src/pages/**` e os
+  componentes "swizzled" de `src/theme/**`. Os `presets`, `plugins` e `themes` nomeiam pacotes,
+  também na forma curta (`classic` é `@docusaurus/preset-classic`, `sass` é
+  `docusaurus-plugin-sass`), e um plugin local (`./src/plugins/x`) é entrada. `@site/...` começa
+  na raiz; `@theme/...`, `@generated/...` e a API de cliente (`@docusaurus/Link`,
+  `@docusaurus/useBaseUrl`...) são módulos que o Docusaurus fornece. `react-dom` e
+  `@mdx-js/react` contam como usados.
+- **Gatsby:** `gatsby-config`, `gatsby-node`, `gatsby-browser` e `gatsby-ssr`, `src/pages/**`,
+  `src/templates/**`, `src/api/**` e `src/html.*`. Os `plugins` do `gatsby-config` (um nome ou
+  `{ resolve: ... }`) contam como usados; um plugin local em `plugins/<nome>/` tem os arquivos de
+  API como entradas.
+- **Eleventy** (`@11ty/eleventy`): `.eleventy.*`, `eleventy.config.*`, os templates em
+  JavaScript (`*.11ty.*`) e os arquivos de dados globais (`_data/**`).
+
+## Electron e Expo
+
+- **Electron:** o `main` do `package.json` (ou `index.js`) é o processo principal, entrada de
+  produção mesmo num app privado; um numa pasta de build (`dist/main.js`) é procurado nas fontes.
+  Com `electron-vite` declarado, o `electron.vite.config.*` é código de ferramenta e
+  `src/main/index.*` e `src/preload/index.*` são entradas.
+- **electron-builder:** com a config dele (`electron-builder.*` ou a chave `build` do
+  `package.json`), o pacote conta como usado, e os hooks (`afterSign`, `afterPack`,
+  `beforeBuild`...) são código de ferramenta quando são arquivos do projeto, ou pacotes.
+- **Expo:** `app.config.*` e `metro.config.*` são entradas; os config `plugins` do `app.json` ou
+  de um `app.config.*` lido estaticamente contam como uso de produção, e um plugin local é
+  entrada. A entrada é o `main` do `package.json`, ou, sem ele, `App.*`. Com Expo Router, as
+  rotas em `app/` (ou `src/app/`) são entradas.
+
+## Sentry
+
+Com `@sentry/nextjs` declarado, `sentry.client.config.*`, `sentry.server.config.*`,
+`sentry.edge.config.*`, `instrumentation.*` e `instrumentation-client.*` (também em `src/`) são
+entradas de produção.
+
+## tsx e ts-node
+
+Um script que roda um arquivo com `tsx`, `ts-node` (e `ts-node-esm`, `ts-node-dev`), ou com
+`node --import tsx`/`node -r ts-node/register`, faz do arquivo uma entrada e do pacote um uso,
+como o `node` (veja [Configuração](configuration.md#os-scripts-do-packagejson)).
 
 ## chartjs-node-canvas
 

@@ -15,6 +15,13 @@ cliente LSP mostra os achados como diagnósticos. No VS Code, uma extensão pequ
   é limpo.
 - **Quando não roda:** um `prunr.json` ausente ou inválido vira uma mensagem na janela do editor
   (`prunr: ...`), em vez de diagnósticos.
+- **Correções rápidas:** na linha de um achado, o editor oferece "Fix with prunr", que faz o que o
+  `prunr fix` faria só com aquele achado (tira o export ou o import, apaga o arquivo, edita o
+  `package.json`), e, para um export, tipo ou arquivo sem uso, ignorá-lo com um comentário
+  `prunr-ignore-next-line` ou `prunr-ignore-file`. O que só os testes usam não tem correção, como
+  no `prunr fix`.
+- **Ao passar o mouse:** sobre um arquivo, export ou dependência reportado, aparece o que o
+  `prunr why` diz dele: quem o usa, ou que ninguém usa.
 
 A raiz do projeto é a pasta que o editor abriu (o `rootUri`, ou a primeira pasta do workspace);
 sem nenhuma, a pasta onde o servidor foi iniciado. Ela precisa ter o `prunr.json`.
@@ -25,8 +32,8 @@ partida: ajuste os tipos de arquivo e o comando ao seu projeto.
 ## VS Code
 
 A extensão em [`editors/vscode`](../../editors/vscode/) só inicia o `prunr lsp` num workspace com
-`prunr.json`. Ela ainda não está no Marketplace: gere o `.vsix` com `npx vsce package` naquela
-pasta e instale com "Extensions: Install from VSIX...". A configuração `prunr.path` aponta para um
+`prunr.json`. Cada release anexa o `prunr.vsix` à [página da release](https://github.com/sugomi-dev/prunr/releases):
+instale com "Extensions: Install from VSIX...". A configuração `prunr.path` aponta para um
 binário; vazia, roda o prunr do projeto com `npx`.
 
 ## Neovim

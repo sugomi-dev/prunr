@@ -7,7 +7,7 @@ each one reads the code and the tool configs, and in what each one chooses not t
 ## Before you switch
 
 Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it
-has many more plugins (prunr knows about 50 tools and frameworks; Knip, over a hundred) and more
+has many more plugins (prunr knows about 65 tools and frameworks; Knip, over a hundred) and more
 mileage. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
 [Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).
@@ -89,6 +89,9 @@ For each item in the "not translated" line:
   `// prunr-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
 - a negated `entry` pattern (`!src/gen/**`): there is no exclusion; list the entries you want
   instead.
+- an `entry` of files prunr does not read (`src/styles/*.scss`): Knip compiles stylesheets to find
+  their imports; prunr reads the imports of the stylesheets your code imports, and an entry of them
+  would match no source file.
 - `rules.<name>`: an issue type with no finding in prunr, or a
   severity that is not `error`, `warn` or `off`. The `rules` of a package in `workspaces` are
   listed as `workspaces.<folder>.rules`: in prunr, `rules` apply to the whole repository.

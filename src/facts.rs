@@ -36,6 +36,9 @@ pub struct Require {
     pub esm: bool,
     /// `import type`: it is gone once TypeScript compiles.
     pub type_only: bool,
+    /// An `import()`, or a `require()` in a function or a `try`: the module is only loaded on
+    /// demand, or its failure is caught, so loading the file does not need it.
+    pub guarded: bool,
 }
 
 /// `export ... from`: names of another module this one exports as its own.
@@ -540,13 +543,28 @@ impl<'a> Analyzer<'_, 'a> {
                 });
             }
         }
+        let guarded = self.guarded(node);
         self.facts.requires.push(Require {
             unused,
             specifier,
             uses: uses.into_iter().collect(),
             esm: false,
             type_only: false,
+            guarded,
         });
+    }
+
+    /// Whether the code at `node` runs on demand (in a function) or has its failure caught (in a
+    /// `try`).
+    fn guarded(&self, node: NodeId) -> bool {
+        self.semantic.nodes().ancestor_kinds(node).any(|kind| {
+            matches!(
+                kind,
+                AstKind::TryStatement(_)
+                    | AstKind::Function(_)
+                    | AstKind::ArrowFunctionExpression(_)
+            )
+        })
     }
 
     /// A `require()` or `import()` at `span` whose specifier is only known at runtime: a pattern
@@ -603,6 +621,7 @@ impl<'a> Analyzer<'_, 'a> {
                     unused: Vec::new(),
                     esm: false,
                     type_only: true,
+                    guarded: false,
                 });
             }
         }
@@ -708,6 +727,7 @@ impl<'a> Analyzer<'_, 'a> {
             unused,
             esm: true,
             type_only: import.import_kind.is_type() || every_specifier_is_a_type,
+            guarded: false,
         });
     }
 
@@ -727,6 +747,7 @@ impl<'a> Analyzer<'_, 'a> {
             unused: Vec::new(),
             esm: true,
             type_only: false,
+            guarded: true,
         });
     }
 
@@ -757,6 +778,7 @@ impl<'a> Analyzer<'_, 'a> {
             unused,
             esm: false,
             type_only: import.import_kind.is_type(),
+            guarded: false,
         });
     }
 
@@ -2062,6 +2084,34 @@ mod tests {
         let facts = facts(r#"require("./a");"#);
         assert!(!facts.esm);
         assert!(!facts.requires[0].esm);
+    }
+
+    #[test]
+    fn a_require_in_a_function_or_a_try_and_an_import_call_are_guarded() {
+        let source = r#"
+            require("top");
+            try { require("tried"); } catch { require("caught"); }
+            function later() { return require("lazy"); }
+            const arrow = () => require("arrow");
+            import("dynamic");
+        "#;
+        let facts = facts(source);
+        let guarded: Vec<(&str, bool)> = facts
+            .requires
+            .iter()
+            .map(|r| (r.specifier.as_str(), r.guarded))
+            .collect();
+        assert_eq!(
+            guarded,
+            [
+                ("top", false),
+                ("tried", true),
+                ("caught", true),
+                ("lazy", true),
+                ("arrow", true),
+                ("dynamic", true),
+            ]
+        );
     }
 
     #[test]

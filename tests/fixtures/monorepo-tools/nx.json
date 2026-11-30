@@ -1,0 +1,4 @@
+{
+  "plugins": [{ "plugin": "@nx/vite/plugin" }],
+  "targetDefaults": { "build": { "executor": "@nx/js:tsc" } }
+}

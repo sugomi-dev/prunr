@@ -261,6 +261,23 @@ impl Manifest {
         candidates
     }
 
+    /// The declaration files it publishes (its `types`, `typings` and the `types` of
+    /// `exports`), each with the paths of the hand-written source it may be copied from.
+    fn declaration_candidates(&self) -> Vec<Vec<String>> {
+        let fields = ["types", "typings"].map(|field| self.raw[field].clone());
+        fields
+            .iter()
+            .chain(&self.exports)
+            .flat_map(declarations)
+            .map(|path| {
+                from_build(&path)
+                    .into_iter()
+                    .filter(|candidate| is_declaration(Path::new(candidate)))
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Whether `exports` maps subpaths (`{ ".": ..., "./lib": ... }`) rather than being the
     /// export of `.` itself (a path, or conditions).
     fn has_subpaths(&self) -> bool {
@@ -288,6 +305,19 @@ impl Manifest {
     }
 }
 
+/// The declaration files an `exports` value points to: under its `types` conditions, or as a
+/// path.
+fn declarations(value: &serde_json::Value) -> Vec<String> {
+    match value {
+        serde_json::Value::String(path) if is_declaration(Path::new(path)) => vec![path.clone()],
+        serde_json::Value::Object(conditions) => {
+            conditions.values().flat_map(declarations).collect()
+        }
+        serde_json::Value::Array(fallbacks) => fallbacks.iter().flat_map(declarations).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The files an `exports` value points to, under any condition but `types` (nested conditions
 /// and fallback arrays too); `null` blocks a subpath.
 fn targets(value: &serde_json::Value) -> Vec<String> {
@@ -307,7 +337,7 @@ fn targets(value: &serde_json::Value) -> Vec<String> {
 /// it may be compiled from: without the build folder and the folders after it, as they are and
 /// under `src/` and `lib/` (`cjs/index.js`, `src/cjs/index.js`, ..., `src/index.js`,
 /// `lib/index.js`). The resolver finds the `.ts` of a `.js`.
-fn from_build(entry: &str) -> Vec<String> {
+pub(crate) fn from_build(entry: &str) -> Vec<String> {
     let mut candidates = vec![entry.to_string()];
     let segments: Vec<&str> = entry.trim_start_matches("./").split('/').collect();
     if segments.len() > 1 && BUILD_FOLDERS.contains(&segments[0]) {
@@ -331,6 +361,7 @@ fn package_entries(
 ) -> BTreeSet<FileId> {
     std::iter::once(manifest.entry_candidates())
         .chain(manifest.subpath_candidates())
+        .chain(manifest.declaration_candidates())
         .filter_map(|candidates| package_file(resolver, root, dir, &candidates, files))
         .collect()
 }
@@ -407,18 +438,19 @@ fn installed_binaries(dirs: &[PathBuf]) -> BTreeMap<String, String> {
                 _ => packages.push(path),
             }
         }
-        for path in packages {
-            let Ok(text) = std::fs::read_to_string(path.join("package.json")) else {
-                continue;
-            };
-            let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text) else {
-                continue;
-            };
-            let Some(package) = manifest["name"].as_str() else {
-                continue;
-            };
-            let installed = BTreeMap::from([(package.to_string(), Some(manifest.clone()))]);
-            found.extend(binaries(&installed));
+        // Each package.json is read on its own, in parallel; the results keep the order of
+        // `packages`, so the last package to declare a binary still wins.
+        use rayon::prelude::*;
+        let manifests: Vec<(String, serde_json::Value)> = packages
+            .par_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(path.join("package.json")).ok()?;
+                let manifest = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+                Some((manifest["name"].as_str()?.to_string(), manifest))
+            })
+            .collect();
+        for (package, manifest) in manifests {
+            found.extend(binaries(&BTreeMap::from([(package, Some(manifest))])));
         }
     }
     found
@@ -526,15 +558,16 @@ fn peers(
 
 /// The packages each `package.json` under `root` that is not one of the repository's packages
 /// (`dirs`) declares, by its directory. One that is not valid JSON declares nothing.
-fn nested_manifests(root: &Path, dirs: &[String]) -> BTreeMap<String, BTreeSet<String>> {
-    ignore::WalkBuilder::new(root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build()
-        .flatten()
-        .filter(|entry| entry.file_name() == "package.json")
-        .filter_map(|entry| {
-            let dir = file_id(root, entry.path().parent()?)?;
+fn nested_manifests(
+    root: &Path,
+    dirs: &[String],
+    files: &[PathBuf],
+) -> BTreeMap<String, BTreeSet<String>> {
+    files
+        .iter()
+        .filter(|path| path.file_name().is_some_and(|name| name == "package.json"))
+        .filter_map(|path| {
+            let dir = file_id(root, path.parent()?)?;
             let manifest = Manifest::load(root, &dir).ok()?;
             (!dirs.contains(&dir)).then(|| (dir, manifest.declared()))
         })
@@ -583,8 +616,8 @@ fn tracked(root: &Path) -> Vec<String> {
 
 /// The packages the repository keeps in a `node_modules` folder it versions (a test helper in
 /// `test/node_modules/`): part of the project, not dependencies to declare.
-fn vendored(root: &Path) -> BTreeSet<String> {
-    tracked(root)
+fn vendored(tracked: &[String]) -> BTreeSet<String> {
+    tracked
         .iter()
         .filter_map(|path| path.rsplit_once("node_modules/").map(|(_, inside)| inside))
         .map(|inside| crate::resolve::package_name(inside).to_string())
@@ -592,28 +625,34 @@ fn vendored(root: &Path) -> BTreeSet<String> {
 }
 
 /// The source files under `root`, and those with an extension a plugin compiles.
-fn source_files(root: &Path, compiled: &[&str]) -> BTreeMap<PathBuf, FileId> {
-    let walker = ignore::WalkBuilder::new(root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build();
-    let walked = walker.flatten().map(|entry| entry.into_path());
-    // A file git tracks is part of the project even when an ignore pattern matches it
-    // (`mocha.js` in .gitignore, for a bundle at the root, also matches `bin/mocha.js`).
-    let tracked = tracked(root).into_iter().map(|path| root.join(path));
-    let mut files = BTreeMap::new();
-    for path in walked.chain(tracked) {
-        let source = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|extension| {
-                EXTENSIONS.contains(&extension) || compiled.contains(&extension)
-            });
+fn source_files(
+    root: &Path,
+    compiled: &[&str],
+    walked: &[PathBuf],
+    tracked: &[String],
+) -> BTreeMap<PathBuf, FileId> {
+    let source = |path: &Path| {
+        let extension = path.extension().and_then(|e| e.to_str());
         let installed = path
             .components()
             .any(|part| part.as_os_str() == "node_modules");
-        if source && !installed && !is_declaration(&path) && path.is_file() {
-            let id = file_id(root, &path).expect("walked files are under the root");
+        extension.is_some_and(|e| EXTENSIONS.contains(&e) || compiled.contains(&e))
+            && !installed
+            && !is_declaration(path)
+    };
+    let id = |path: &Path| file_id(root, path).expect("walked files are under the root");
+    // The walk finds files, sorted: the map is built in one go.
+    let mut files: BTreeMap<PathBuf, FileId> = walked
+        .iter()
+        .filter(|path| source(path))
+        .map(|path| (path.clone(), id(path)))
+        .collect();
+    // A file git tracks is part of the project even when an ignore pattern matches it
+    // (`mocha.js` in .gitignore, for a bundle at the root, also matches `bin/mocha.js`), unless
+    // it is gone from the disk.
+    for path in tracked.iter().map(|path| root.join(path)) {
+        if source(&path) && !files.contains_key(&path) && path.is_file() {
+            let id = id(&path);
             files.insert(path, id);
         }
     }
@@ -728,8 +767,12 @@ impl Project {
     /// `load`, with plugins turned off or on by name (the `plugins` of `prunr.json`).
     pub fn load_with(root: &Path, plugins: &BTreeMap<String, bool>) -> Result<Self, ProjectError> {
         let root = crate::resolve::canonical(root);
+        // The repository's files, walked once: the packages, the plugins and the sources come
+        // from them.
+        let walked = crate::walk::files(&root);
+        let tracked = tracked(&root);
         let dirs: Vec<String> = std::iter::once(String::new())
-            .chain(crate::workspaces::discover(&root))
+            .chain(crate::workspaces::discover(&root, &walked))
             .collect();
         let manifests = dirs
             .iter()
@@ -760,6 +803,7 @@ impl Project {
                         root: &root.join(dir),
                         declared: visible,
                         manifest: &manifest.raw,
+                        files: &walked,
                     },
                     plugins,
                 )
@@ -774,7 +818,23 @@ impl Project {
             .flat_map(|contribution| contribution.compilers.keys())
             .map(String::as_str)
             .collect();
-        let mut paths = source_files(&root, &compiled.into_iter().collect::<Vec<_>>());
+        let compiled: Vec<&str> = compiled.into_iter().collect();
+        let mut paths = source_files(&root, &compiled, &walked, &tracked);
+        // Declaration files are not sources, but those a package publishes written by hand
+        // (`src/index.d.ts` for `lib/index.d.ts`) are its interface: what they export is used.
+        for (dir, manifest) in dirs.iter().zip(&manifests) {
+            for candidates in manifest.declaration_candidates() {
+                let found = candidates
+                    .iter()
+                    .map(|candidate| root.join(dir).join(candidate.trim_start_matches("./")))
+                    .find(|path| path.is_file());
+                if let Some(path) = found
+                    && let Some(id) = file_id(&root, &path)
+                {
+                    paths.insert(path, id);
+                }
+            }
+        }
         paths.retain(|path, id| {
             let extension = path
                 .extension()
@@ -797,10 +857,16 @@ impl Project {
         let mut analyzed = BTreeMap::new();
         let mut parse_errors = BTreeMap::new();
         for (id, facts) in results {
-            let facts = facts.unwrap_or_else(|message| {
+            let mut facts = facts.unwrap_or_else(|message| {
                 parse_errors.insert(id.clone(), message);
                 Facts::default()
             });
+            // A declaration file only declares types: what it imports is gone at runtime, and
+            // what it cannot resolve (a build folder, a generated file) does not break anything.
+            if is_declaration(Path::new(&id)) {
+                facts.requires.iter_mut().for_each(|r| r.type_only = true);
+                facts.reexports.iter_mut().for_each(|r| r.type_only = true);
+            }
             analyzed.insert(id, facts);
         }
         let esm: BTreeSet<FileId> = analyzed
@@ -839,6 +905,7 @@ impl Project {
             })
         };
         let target_of = |file: &mut File, from: &Path, specifier: &str| {
+            let written = specifier;
             let aliased = aliased(from, specifier);
             let specifier = aliased.as_deref().unwrap_or(specifier);
             match workspace_file(specifier) {
@@ -886,7 +953,8 @@ impl Project {
                     {
                         target = Target::File(root.join(id));
                     }
-                    file.link(target, specifier, &paths)
+                    // What resolves to nothing is reported as the code writes it.
+                    file.link(target, written, &paths)
                 }
             }
         };
@@ -962,6 +1030,9 @@ impl Project {
                 }
                 file.unresolved
                     .extend(facts.dynamic_requires.iter().cloned());
+                if is_declaration(path) {
+                    file.unresolved.clear();
+                }
                 file.parse_error = parse_errors.get(id).cloned();
                 file.facts = facts;
                 (id.clone(), file)
@@ -1083,14 +1154,14 @@ impl Project {
         test_files.extend(config_paths(
             &mut files, &configs, &resolver, &root, &dirs, &paths,
         ));
-        let nested_declared = nested_manifests(&root, &dirs);
+        let nested_declared = nested_manifests(&root, &dirs, &walked);
         let unused_catalog = crate::catalog::unused(&root, &dirs);
         let mut root_entries = package_entries(&resolver, &root, "", &manifests[0], &paths);
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
             report_used_in_file: false,
             unused_catalog,
-            vendored: vendored(&root),
+            vendored: vendored(&tracked),
             nested_declared,
             root_entries,
             root,
@@ -1976,6 +2047,65 @@ mod tests {
             ["src/index.ts"]
         );
         assert!(project.production_files.is_empty());
+    }
+
+    #[test]
+    fn the_declaration_files_a_published_library_writes_by_hand_are_entries() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{
+                    "name": "orm",
+                    "types": "./lib/legacy.d.ts",
+                    "exports": {
+                        ".": {
+                            "import": { "types": "./lib/index.d.mts", "default": "./lib/index.mjs" },
+                            "require": { "types": "./lib/index.d.ts", "default": "./lib/index.js" }
+                        },
+                        "./built": { "types": "./dist/built.d.ts", "default": "./dist/built.js" }
+                    }
+                }"#,
+            ),
+            ("src/index.js", ""),
+            ("src/index.d.ts", ""),
+            ("src/legacy.d.ts", ""),
+            ("src/built.ts", ""),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        assert_eq!(
+            project.root_entries.iter().collect::<Vec<_>>(),
+            [
+                "src/built.ts",
+                "src/index.d.ts",
+                "src/index.js",
+                "src/legacy.d.ts"
+            ]
+        );
+    }
+
+    #[test]
+    fn what_a_declaration_file_imports_is_only_types() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{ "name": "odm", "types": "./types/index.d.ts" }"#,
+            ),
+            (
+                "types/index.d.ts",
+                "import { x } from \"./models\";\nexport * from \"./models\";\n",
+            ),
+            ("types/models.ts", "export const x = 1;\n"),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let file = &project.files["types/index.d.ts"];
+        assert!(file.facts.requires.iter().all(|require| require.type_only));
+        assert!(
+            file.facts
+                .reexports
+                .iter()
+                .all(|reexport| reexport.type_only)
+        );
+        assert!(file.edges.iter().all(|edge| edge.type_only));
     }
 
     #[test]

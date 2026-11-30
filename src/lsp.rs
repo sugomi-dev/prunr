@@ -1,11 +1,16 @@
 //! `prunr lsp`: a language server over stdio, for editors. It runs the check when the editor
 //! opens or saves a file and publishes each finding as a diagnostic at its file and line, under
-//! the same `prunr.json` as `prunr check` (rules, ignored files and baseline included).
+//! the same `prunr.json` as `prunr check` (rules, ignored files and baseline included). On a
+//! finding's line, it offers to fix it as `prunr fix` would, or to ignore it with a comment, and
+//! the hover says why it is reported (`prunr why`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use lsp_server::{Connection, ErrorCode, Message, Notification, Response};
+use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
+
+use crate::checks::Finding;
+use crate::cli::Analysis;
 use serde_json::{Value, json};
 
 /// Serves the editor on stdin and stdout until it exits.
@@ -19,8 +24,11 @@ pub fn run(root: &Path) -> Result<u8, String> {
 
 /// Serves the editor on `connection`, with `cwd` as the project when it names no folder.
 pub fn serve(connection: &Connection, cwd: &Path) -> Result<(), String> {
-    let capabilities =
-        json!({ "textDocumentSync": { "openClose": true, "save": true, "change": 0 } });
+    let capabilities = json!({
+        "textDocumentSync": { "openClose": true, "save": true, "change": 0 },
+        "codeActionProvider": true,
+        "hoverProvider": true,
+    });
     let params = connection.initialize(capabilities).map_err(error)?;
     let root = root_of(&params).unwrap_or_else(|| cwd.to_path_buf());
     let mut published = BTreeSet::new();
@@ -28,6 +36,7 @@ pub fn serve(connection: &Connection, cwd: &Path) -> Result<(), String> {
         connection,
         root: &root,
         published: &mut published,
+        last: None,
     };
     server.publish();
     for message in &connection.receiver {
@@ -36,9 +45,7 @@ pub fn serve(connection: &Connection, cwd: &Path) -> Result<(), String> {
                 if connection.handle_shutdown(&request).map_err(error)? {
                     return Ok(());
                 }
-                let message = format!("prunr does not handle {}", request.method);
-                let code = ErrorCode::MethodNotFound as i32;
-                server.send(Response::new_err(request.id, code, message).into());
+                server.answer(request);
             }
             Message::Notification(notification)
                 if ["textDocument/didOpen", "textDocument/didSave"]
@@ -61,7 +68,12 @@ struct Server<'a> {
     root: &'a Path,
     /// The files that have diagnostics in the editor, to clear once they have none.
     published: &'a mut BTreeSet<String>,
+    /// The last check: its graph, and each finding it published with its file and line.
+    last: Option<(Analysis, Vec<Located>)>,
 }
+
+/// A finding at its file and line (from 0), as the editor shows it.
+type Located = (String, u32, Finding);
 
 impl Server<'_> {
     fn send(&self, message: Message) {
@@ -72,12 +84,122 @@ impl Server<'_> {
         self.send(Notification::new(method.into(), params).into());
     }
 
+    /// Answers a request: the quick fixes or the hover of a line, nothing for the rest.
+    fn answer(&self, request: Request) {
+        let params = &request.params;
+        let file = path(params["textDocument"]["uri"].as_str().unwrap_or_default())
+            .and_then(|path| Some(path.strip_prefix(self.root).ok()?.to_path_buf()))
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let result = match request.method.as_str() {
+            "textDocument/codeAction" => {
+                let lines = params["range"]["start"]["line"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    ..=params["range"]["end"]["line"].as_u64().unwrap_or_default();
+                let actions = self
+                    .at(&file, |line| lines.contains(&u64::from(line)))
+                    .into_iter()
+                    .flat_map(|(analysis, line, finding)| {
+                        self.actions(analysis, &file, line, finding)
+                    });
+                Value::Array(actions.collect())
+            }
+            "textDocument/hover" => {
+                let line = params["position"]["line"].as_u64().unwrap_or_default();
+                let why = self
+                    .at(&file, |at| u64::from(at) == line)
+                    .into_iter()
+                    .find_map(|(analysis, _, finding)| why(analysis, finding));
+                match why {
+                    Some(text) => json!({
+                        "contents": { "kind": "markdown", "value": format!("```\n{}\n```", text.trim_end()) }
+                    }),
+                    None => Value::Null,
+                }
+            }
+            method => {
+                let message = format!("prunr does not handle {method}");
+                let code = ErrorCode::MethodNotFound as i32;
+                return self.send(Response::new_err(request.id, code, message).into());
+            }
+        };
+        self.send(Response::new_ok(request.id, result).into());
+    }
+
+    /// The findings the last check published in `file`, on the lines `line` accepts.
+    fn at(&self, file: &str, line: impl Fn(u32) -> bool) -> Vec<(&Analysis, u32, &Finding)> {
+        let Some((analysis, located)) = &self.last else {
+            return Vec::new();
+        };
+        located
+            .iter()
+            .filter(|(at, l, _)| at == file && line(*l))
+            .map(|(_, l, finding)| (analysis, *l, finding))
+            .collect()
+    }
+
+    /// The quick fixes of a finding at `line` of `file`: what `prunr fix` would change, and a
+    /// comment that ignores it.
+    fn actions(&self, analysis: &Analysis, file: &str, line: u32, finding: &Finding) -> Vec<Value> {
+        let mut actions = Vec::new();
+        let plan = crate::fix::plan(&analysis.project, std::slice::from_ref(finding), false);
+        if !plan.fixed.is_empty() {
+            let deletes = plan
+                .delete
+                .iter()
+                .map(|file| json!({ "kind": "delete", "uri": uri(&self.root.join(file)) }));
+            let rewrites = plan
+                .files
+                .iter()
+                .chain(&plan.manifests)
+                .map(|(file, text)| {
+                    let path = self.root.join(file);
+                    let lines = std::fs::read_to_string(&path)
+                        .unwrap_or_default()
+                        .lines()
+                        .count();
+                    let end = json!({ "line": lines, "character": 0 });
+                    let range = json!({ "start": { "line": 0, "character": 0 }, "end": end });
+                    document_edit(&path, range, text)
+                });
+            let detail = crate::report::line(finding);
+            let detail = detail
+                .split_once(' ')
+                .map_or("", |(_, rest)| rest.trim_start());
+            actions.push(json!({
+                "title": format!("Fix with prunr: {detail}"),
+                "kind": "quickfix",
+                "edit": { "documentChanges": deletes.chain(rewrites).collect::<Vec<_>>() }
+            }));
+        }
+        let comment = match finding {
+            Finding::UnusedExport { .. } | Finding::UnusedType { .. } => "prunr-ignore-next-line",
+            Finding::UnusedFile { .. } => "prunr-ignore-file",
+            _ => return actions,
+        };
+        let path = self.root.join(file);
+        let source = std::fs::read_to_string(&path).unwrap_or_default();
+        let text = source.lines().nth(line as usize).unwrap_or_default();
+        let indent = &text[..text.len() - text.trim_start().len()];
+        let at = json!({ "line": line, "character": 0 });
+        let range = json!({ "start": at, "end": at });
+        actions.push(json!({
+            "title": format!("Ignore with {comment}"),
+            "kind": "quickfix",
+            "edit": { "documentChanges": [document_edit(&path, range, &format!("{indent}// {comment}\n"))] }
+        }));
+        actions
+    }
+
     /// Runs the check and publishes the diagnostics of every file, an empty list for those
     /// that no longer have any. A check that cannot run is a message in the editor.
     fn publish(&mut self) {
         let analysis = match crate::cli::analysis(self.root, &Default::default()) {
             Ok(analysis) => analysis,
             Err(message) => {
+                // What the last check found may be fixed already: no quick fix comes from it.
+                self.last = None;
                 let message = format!("prunr: {message}");
                 return self.notify(
                     "window/showMessage",
@@ -85,7 +207,7 @@ impl Server<'_> {
                 );
             }
         };
-        let fresh = crate::baseline::diff(analysis.findings, &analysis.known).fresh;
+        let fresh = crate::baseline::diff(analysis.findings.clone(), &analysis.known).fresh;
         let rules = &analysis.config.rules;
         let mut files: std::collections::BTreeMap<String, Vec<Value>> = self
             .published
@@ -105,6 +227,14 @@ impl Server<'_> {
                 "message": text,
             }));
         }
+        let located = fresh
+            .iter()
+            .map(|finding| {
+                let (file, line) = crate::report::position(finding, &analysis.project);
+                (file, line.map_or(0, |line| line - 1), finding.clone())
+            })
+            .collect();
+        self.last = Some((analysis, located));
         *self.published = files
             .iter()
             .filter(|(_, diagnostics)| !diagnostics.is_empty())
@@ -116,6 +246,29 @@ impl Server<'_> {
             self.notify("textDocument/publishDiagnostics", params);
         }
     }
+}
+
+/// An edit of one range of the file at `path`.
+fn document_edit(path: &Path, range: Value, text: &str) -> Value {
+    json!({
+        "textDocument": { "uri": uri(path), "version": null },
+        "edits": [{ "range": range, "newText": text }]
+    })
+}
+
+/// What `prunr why` says about the subject of a finding: its file, export or package.
+fn why(analysis: &Analysis, finding: &Finding) -> Option<String> {
+    let target = match finding {
+        Finding::UnusedFile { file, .. } => file.clone(),
+        Finding::UnusedExport { file, symbol, .. } | Finding::UnusedType { file, symbol, .. } => {
+            format!("{file}:{symbol}")
+        }
+        Finding::UnusedDependency { package, .. }
+        | Finding::MisplacedDependency { package, .. } => package.clone(),
+        _ => return None,
+    };
+    let (project, production) = (&analysis.project, &analysis.production);
+    crate::why::why(project, production, &analysis.tests, &target).ok()
 }
 
 /// The folder the editor opened: its `rootUri`, else its first workspace folder.
@@ -210,6 +363,9 @@ mod tests {
             sync,
             &json!({ "openClose": true, "save": true, "change": 0 })
         );
+        let capabilities = &response["result"]["capabilities"];
+        assert_eq!(capabilities["codeActionProvider"], true);
+        assert_eq!(capabilities["hoverProvider"], true);
         notify(&client, "initialized", json!({}));
         (client, handle)
     }
@@ -313,6 +469,141 @@ mod tests {
         stop(client, handle);
     }
 
+    /// The answer to a request the client sends.
+    fn ask(client: &Connection, id: i32, method: &str, params: Value) -> Value {
+        let request = Request::new(RequestId::from(id), method.into(), params);
+        client.sender.send(request.into()).unwrap();
+        let response = next(client);
+        assert_eq!(response["id"], id);
+        response["result"].clone()
+    }
+
+    #[test]
+    fn a_finding_has_quick_fixes_and_says_why_on_hover() {
+        let dir = project(&[
+            (
+                "package.json",
+                "{\n  \"dependencies\": { \"left-pad\": \"1\" }\n}\n",
+            ),
+            (
+                "prunr.json",
+                r#"{ "entries": { "production": ["index.js"], "test": ["test.js"] } }"#,
+            ),
+            (
+                "index.js",
+                "console.log(require(\"./a\").used);\nrequire(process.env.X);\n",
+            ),
+            (
+                "a.js",
+                "exports.used = 1;\n  exports.unused = 2;\nexports.tested = 3;\n",
+            ),
+            ("test.js", "require(\"./a\").tested;\n"),
+            ("dead.js", "module.exports = 1;\n"),
+        ]);
+        let root = crate::resolve::canonical(dir.path());
+        let (client, handle) = start(&root, json!({}));
+        published(&client, &root, 4);
+        let document = |file: &str| json!({ "uri": uri(&root.join(file)) });
+        let range = |line: u32| {
+            let at = json!({ "line": line, "character": 0 });
+            json!({ "start": at, "end": at })
+        };
+        let actions = |id, file: &str, line| {
+            let params = json!({
+                "textDocument": document(file),
+                "range": range(line),
+                "context": { "diagnostics": [] }
+            });
+            ask(&client, id, "textDocument/codeAction", params)
+        };
+        let a = uri(&root.join("a.js"));
+        assert_eq!(
+            actions(2, "a.js", 1),
+            json!([
+                {
+                    "title": "Fix with prunr: a.js: unused",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": a, "version": null },
+                        "edits": [{
+                            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 3, "character": 0 } },
+                            "newText": "exports.used = 1;\nexports.tested = 3;\n"
+                        }]
+                    }] }
+                },
+                {
+                    "title": "Ignore with prunr-ignore-next-line",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": a, "version": null },
+                        "edits": [{
+                            "range": range(1),
+                            "newText": "  // prunr-ignore-next-line\n"
+                        }]
+                    }] }
+                }
+            ])
+        );
+        assert_eq!(
+            actions(3, "a.js", 2),
+            json!([{
+                "title": "Ignore with prunr-ignore-next-line",
+                "kind": "quickfix",
+                "edit": { "documentChanges": [{
+                    "textDocument": { "uri": a, "version": null },
+                    "edits": [{ "range": range(2), "newText": "// prunr-ignore-next-line\n" }]
+                }] }
+            }]),
+            "what only tests use has no fix: removing it breaks them"
+        );
+        let dead = uri(&root.join("dead.js"));
+        assert_eq!(
+            actions(4, "dead.js", 0),
+            json!([
+                {
+                    "title": "Fix with prunr: dead.js",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{ "kind": "delete", "uri": dead }] }
+                },
+                {
+                    "title": "Ignore with prunr-ignore-file",
+                    "kind": "quickfix",
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": dead, "version": null },
+                        "edits": [{ "range": range(0), "newText": "// prunr-ignore-file\n" }]
+                    }] }
+                }
+            ])
+        );
+        assert_eq!(actions(5, "index.js", 0), json!([]));
+        assert_eq!(
+            actions(8, "index.js", 1),
+            json!([]),
+            "nothing to fix or ignore"
+        );
+        let manifest = actions(9, "package.json", 1);
+        assert_eq!(manifest[0]["title"], "Fix with prunr: left-pad");
+        assert_eq!(
+            manifest[0]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+            "{\n  \"dependencies\": {}\n}\n"
+        );
+        let hover = |id, file: &str, line| {
+            let params =
+                json!({ "textDocument": document(file), "position": range(line)["start"] });
+            ask(&client, id, "textDocument/hover", params)
+        };
+        assert_eq!(
+            hover(6, "a.js", 2),
+            json!({ "contents": { "kind": "markdown", "value": "```\na.js: tested is used by:\n  test.js:1 (test)\n```" } })
+        );
+        assert_eq!(hover(7, "a.js", 0), json!(null));
+        assert_eq!(hover(10, "index.js", 1), json!(null), "no why for it");
+        let text = |value: Value| value["contents"]["value"].as_str().unwrap().to_string();
+        assert!(text(hover(11, "dead.js", 0)).starts_with("```\ndead.js"));
+        assert!(text(hover(12, "package.json", 1)).starts_with("```\nleft-pad"));
+        stop(client, handle);
+    }
+
     #[test]
     fn a_file_finding_is_on_its_first_line_and_a_config_error_is_a_message() {
         let dir = project(&[
@@ -341,7 +632,14 @@ mod tests {
                 .starts_with("prunr: invalid prunr.json"),
             "{message:?}"
         );
-        let request = Request::new(RequestId::from(2), "textDocument/hover".into(), json!({}));
+        let params =
+            json!({ "textDocument": { "uri": "file:///x.js" }, "position": { "line": 0 } });
+        assert_eq!(ask(&client, 3, "textDocument/hover", params), json!(null));
+        let request = Request::new(
+            RequestId::from(2),
+            "textDocument/definition".into(),
+            json!({}),
+        );
         client.sender.send(request.into()).unwrap();
         let response = next(&client);
         assert_eq!(response["id"], 2);

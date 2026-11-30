@@ -30,10 +30,31 @@ left alone.
 fix does not touch what needs a decision:
 
 - baseline findings;
-- what only the tests use (deleting it would break the tests);
+- what only the tests use, without `--test-only` (deleting it would break the tests);
 - `missing-dependency`, `circular-import`, `unresolved-require` and `unused-catalog-entry`;
 - exports that cannot be removed without changing other code (`export const a = 1, b = 2` with
   only one of the names unused, an `export default` with a side effect).
+
+## What only tests use: `--test-only`
+
+A file or export that only tests use is dead code in production, but deleting it breaks the tests
+that import it. `prunr fix --test-only` deletes that code too, never edits or deletes a test, and
+lists each test import left without a target, with its file and line, so whoever reviews decides
+what to do with the test:
+
+```
+$ prunr fix --test-only
+fixed unused-file           src/shutdown.js (only tests use it)
+fixed unused-export         src/math.js: mul (only tests use it)
+
+tests to review, the imports they lost:
+  test/math.test.js:1: mul from src/math.js
+  test/shutdown.test.js:2: src/shutdown.js
+```
+
+With `--dry-run`, the list says which imports the tests would lose. Review each one: sometimes the
+finding is a bug, like a graceful shutdown that was never wired into the application, and the
+right fix is to wire it, not to delete it.
 
 An import removed entirely no longer runs the module: if it was imported only for its side
 effect, put it back as `import "./x"`. Review the diff before committing.

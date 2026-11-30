@@ -270,12 +270,113 @@ script that runs it, and so do the packages the config names:
 - **TypeDoc:** `typedoc.json`, `typedoc.jsonc`, `typedoc.config.*` or the `typedocOptions` key of
   `package.json`; the `plugin` names packages, and the `entryPoints` are production entries.
 
-## changesets and semantic-release
+## changesets, semantic-release and release-it
 
 - **changesets** (`@changesets/cli`): `.changeset/config.json`; the `changelog` names a package.
 - **semantic-release:** `.releaserc` (and `.json`, `.yaml`, `.yml`, `.js`, `.cjs`, `.mjs`),
   `release.config.*` or the `release` key of `package.json`; the `plugins` and `extends` name
   packages.
+- **release-it:** `.release-it.json` (and `.js`, `.cjs`, `.mjs`, `.ts`, `.yaml`, `.yml`) or the
+  `release-it` key of `package.json`; the keys of `plugins` are packages, and the commands of
+  `hooks` are read like scripts.
+
+## Turborepo, Lerna and Nx
+
+- **Turborepo** (`turbo`) and **Lerna:** with `turbo.json` (or `.jsonc`) or `lerna.json`, the
+  tool's package counts as used.
+- **Nx:** with `nx` declared, the `project.json` files of the whole repository (outside
+  `node_modules`) and `nx.json` are read. The package of each target's `executor`
+  (`@nx/vite:build` is `@nx/vite`) and of each item of `plugins` counts as used, also in
+  `targetDefaults`; the `main` of a target (also with `{projectRoot}`) is a production entry; and
+  the `command`/`commands` of `nx:run-commands` are read like scripts.
+
+## Knex, Sequelize CLI and TypeORM
+
+Migrations, seeds and models are loaded by reading a folder, without an `import`. They are
+production entries, since they run against the production database.
+
+- **Knex:** with a `knexfile.*` (tool code), every file in the `migrations.directory` and
+  `seeds.directory` of each environment (`./migrations` and `./seeds` by default). The `client`
+  of each environment (`pg`, `postgresql`, `mysql2`, `mssql`...) is the driver package Knex
+  requires by name, a production use.
+- **Sequelize CLI** (`sequelize-cli`): every file in `migrations/`, `seeders/` and `models/`, or
+  in the folders `.sequelizerc` (tool code) gives in `migrations-path`, `seeders-path` and
+  `models-path`. A JavaScript `config` is tool code.
+- **TypeORM:** the globs of `entities`, `migrations` and `subscribers` in `ormconfig.*` (tool
+  code) and in the `new DataSource({ ... })` of the file the CLI gets with `-d`/`--dataSource`
+  (tool code) or of a `data-source.*` at the root or in `src/`. A glob in a build folder
+  (`dist/migration/*.js`) is looked up in the sources (`src/migration/*.{js,ts}`).
+
+Paths built with `path.join(__dirname, ...)`, `path.resolve(...)`, `__dirname + "/x"` or
+`` `${__dirname}/x` `` are read too, relative to the folder of the file.
+
+## PM2, nodemon and Serverless
+
+- **PM2:** the `script` of each app in `ecosystem.config.*` (tool code), or in the config a
+  script starts with `pm2 start`/`pm2-runtime start`, is a production entry (relative to its
+  `cwd`; a path in a build folder, such as `dist/server.js`, is looked up in the sources). So is
+  a file a script starts directly (`pm2 start server.js`).
+- **nodemon:** the file that `exec` (`ts-node src/dev.ts`) or `script` in `nodemon.json` or in
+  the `nodemonConfig` key of `package.json` runs is a production entry; `exec` and the commands of
+  `events` are read like scripts.
+- **Serverless** (`serverless`): the `handler` of each function in `serverless.yml` (or `.yaml`,
+  `.json`, or a `serverless.ts`/`.js` read statically) is a production entry: `src/handler.hello`
+  is the file `src/handler`, whose `hello` is the interface. The `plugins` count as used.
+
+## GraphQL Code Generator
+
+With `@graphql-codegen/cli` declared, prunr reads its config (`codegen.ts`, `.js`, `.json`,
+`.yml` or `.yaml`, `.codegenrc.*`, the `codegen` key of `package.json`, or the one a script
+passes with `--config`). The `plugins` and `preset`s count as used, also in the CLI's shorthand
+(`typescript` is `@graphql-codegen/typescript`, the `client` preset is
+`@graphql-codegen/client-preset`), and so do the modules of `require`. The commands of `hooks`
+(`afterAllFileWrite: prettier --write`) are read like scripts. A config in JavaScript or
+TypeScript is tool code.
+
+## Docusaurus, Gatsby and Eleventy
+
+These sites are built by code no file imports, so the config and the pages are production
+entries and what the config names counts as used in production:
+
+- **Docusaurus** (`@docusaurus/core`): `docusaurus.config.*`, `sidebars.*`, `src/pages/**` and
+  the swizzled components of `src/theme/**`. The `presets`, `plugins` and `themes` name packages,
+  also in shorthand (`classic` is `@docusaurus/preset-classic`, `sass` is
+  `docusaurus-plugin-sass`), and a local plugin (`./src/plugins/x`) is an entry. `@site/...`
+  starts at the root; `@theme/...`, `@generated/...` and the client API (`@docusaurus/Link`,
+  `@docusaurus/useBaseUrl`...) are modules Docusaurus provides. `react-dom` and `@mdx-js/react`
+  count as used.
+- **Gatsby:** `gatsby-config`, `gatsby-node`, `gatsby-browser` and `gatsby-ssr`, `src/pages/**`,
+  `src/templates/**`, `src/api/**` and `src/html.*`. The `plugins` of `gatsby-config` (a name or
+  `{ resolve: ... }`) count as used; a local plugin in `plugins/<name>/` has its API files as
+  entries.
+- **Eleventy** (`@11ty/eleventy`): `.eleventy.*`, `eleventy.config.*`, the JavaScript templates
+  (`*.11ty.*`) and the global data files (`_data/**`).
+
+## Electron and Expo
+
+- **Electron:** the `main` of `package.json` (or `index.js`) is the main process, a production
+  entry even in a private app; one in a build folder (`dist/main.js`) is looked up in the
+  sources. With `electron-vite` declared, `electron.vite.config.*` is tool code and
+  `src/main/index.*` and `src/preload/index.*` are entries.
+- **electron-builder:** with its config (`electron-builder.*` or the `build` key of
+  `package.json`), the package counts as used, and the hooks (`afterSign`, `afterPack`,
+  `beforeBuild`...) are tool code when they are project files, or packages otherwise.
+- **Expo:** `app.config.*` and `metro.config.*` are entries; the config `plugins` of `app.json`
+  or of an `app.config.*` read statically count as used in production, and a local plugin is an
+  entry. The entry is the `main` of `package.json`, or, without one, `App.*`. With Expo Router,
+  the routes in `app/` (or `src/app/`) are entries.
+
+## Sentry
+
+With `@sentry/nextjs` declared, `sentry.client.config.*`, `sentry.server.config.*`,
+`sentry.edge.config.*`, `instrumentation.*` and `instrumentation-client.*` (also in `src/`) are
+production entries.
+
+## tsx and ts-node
+
+A script that runs a file with `tsx`, `ts-node` (and `ts-node-esm`, `ts-node-dev`), or with
+`node --import tsx`/`node -r ts-node/register`, makes the file an entry and the package used, like
+`node` does (see [Configuration](configuration.md#the-scripts-of-packagejson)).
 
 ## chartjs-node-canvas
 

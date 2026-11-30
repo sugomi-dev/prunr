@@ -1,7 +1,29 @@
 {
   "name": "db-adapter",
   "main": "src/index.js",
-  "peerDependencies": { "pg": "*", "mysql2": "*", "react": "*" },
-  "peerDependenciesMeta": { "pg": { "optional": true }, "mysql2": { "optional": true } },
-  "devDependencies": { "pg": "^8.0.0", "mysql2": "^3.0.0" }
+  "peerDependencies": {
+    "pg": "*",
+    "mysql2": "*",
+    "react": "*",
+    "bufferutil": "*",
+    "sqlite3": "*",
+    "redis": "*",
+    "kafkajs": "*"
+  },
+  "peerDependenciesMeta": {
+    "pg": { "optional": true },
+    "mysql2": { "optional": true },
+    "bufferutil": { "optional": true },
+    "sqlite3": { "optional": true },
+    "redis": { "optional": true },
+    "kafkajs": { "optional": true }
+  },
+  "devDependencies": {
+    "pg": "^8.0.0",
+    "mysql2": "^3.0.0",
+    "bufferutil": "^4.0.0",
+    "sqlite3": "^5.0.0",
+    "redis": "^4.0.0",
+    "kafkajs": "^2.0.0"
+  }
 }

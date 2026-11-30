@@ -171,6 +171,13 @@ fn production_code_that_imports_an_optional_peer_dependency_is_warned() {
 }
 
 #[test]
+fn the_declaration_files_a_published_package_points_to_are_entries() {
+    let run = check("published-declarations");
+    assert_eq!(run.stdout, "No findings.\n");
+    assert_eq!(run.code, 0);
+}
+
+#[test]
 fn a_workspace_has_its_own_entries_ignored_files_and_ignored_dependencies() {
     let run = check("workspace-config");
     assert_eq!(run.code, 1, "{}", run.stderr);
@@ -516,7 +523,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -695,6 +702,30 @@ fn baseline_records_the_current_findings() {
         moved.code, 0,
         "moving code does not invalidate the baseline"
     );
+}
+
+#[test]
+fn baseline_records_only_what_the_rules_and_ignore_report() {
+    let dir = copy_tree("rules-and-ignore");
+    let config = dir.path().join("prunr.json");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let text = text.replacen('{', "{\n  \"baseline\": \".prunr-baseline.json\",", 1);
+    std::fs::write(&config, text).unwrap();
+    let run = run_in(dir.path(), &["baseline"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(run.stdout, "wrote .prunr-baseline.json: 2 findings\n");
+    let baseline = std::fs::read_to_string(dir.path().join(".prunr-baseline.json")).unwrap();
+    assert!(baseline.contains("unused-export"), "{baseline}");
+    assert!(
+        baseline.contains("unresolved-require"),
+        "an error under the rules: {baseline}"
+    );
+    assert!(
+        !baseline.contains("circular-import"),
+        "a warning under the rules"
+    );
+    assert!(!baseline.contains("left-pad"), "off in the rules");
+    assert!(!baseline.contains("stub"), "ignored");
 }
 
 #[test]
@@ -1169,6 +1200,64 @@ fn fix_removes_what_check_reports_until_nothing_more_can_go() {
 }
 
 #[test]
+fn fix_test_only_removes_what_only_tests_use_and_lists_the_imports_it_breaks() {
+    let dir = copy_tree("fix-test-only");
+    let root = dir.path();
+    let tests = [
+        read(root, "test/math.test.js"),
+        read(root, "test/shutdown.test.js"),
+    ];
+    let plain = run_in(root, &["fix"]);
+    assert_eq!(plain.code, 1);
+    assert!(
+        root.join("src/shutdown.js").exists(),
+        "only with --test-only"
+    );
+    assert_eq!(
+        plain.stdout,
+        "unused-file           src/shutdown.js (only tests use it)\n\
+         unused-export         src/math.js: mul (only tests use it)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let dry = run_in(root, &["fix", "--test-only", "--dry-run"]);
+    assert!(
+        dry.stdout.ends_with(
+            "\ntests to review, the imports they would lose:\n\
+             \x20 test/math.test.js:1: mul from src/math.js\n\
+             \x20 test/shutdown.test.js:2: src/shutdown.js\n"
+        ),
+        "{}",
+        dry.stdout
+    );
+    assert!(root.join("src/shutdown.js").exists());
+    let run = run_in(root, &["fix", "--test-only"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-file           src/shutdown.js (only tests use it)\n\
+         fixed unused-export         src/math.js: mul (only tests use it)\n\
+         \ntests to review, the imports they lost:\n\
+         \x20 test/math.test.js:1: mul from src/math.js\n\
+         \x20 test/shutdown.test.js:2: src/shutdown.js\n\
+         \nunresolved-require    test/shutdown.test.js: ../src/shutdown (warning)\n\
+         \nerrors: 0, warnings: 1\n"
+    );
+    assert!(!root.join("src/shutdown.js").exists());
+    assert_eq!(
+        read(root, "src/math.js"),
+        "exports.add = (a, b) => a + b;\n"
+    );
+    assert_eq!(
+        [
+            read(root, "test/math.test.js"),
+            read(root, "test/shutdown.test.js"),
+        ],
+        tests,
+        "tests are never edited"
+    );
+}
+
+#[test]
 fn fix_dry_run_says_what_it_would_do_and_changes_nothing() {
     let dir = copy_tree("fix");
     let before = read(dir.path(), "src/index.js");
@@ -1453,6 +1542,117 @@ fn npm_workspaces_are_one_graph_with_dependencies_per_package() {
     let run = check("workspaces-npm");
     assert_eq!(run.code, 1);
     assert_eq!(run.stdout, WORKSPACES_FINDINGS);
+}
+
+#[test]
+fn workspace_shows_only_the_findings_of_one_package_on_the_whole_graph() {
+    let run = prunr(
+        "workspaces-npm",
+        &["check", "--workspace", "packages/shared"],
+    );
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-export         packages/shared/src/index.js: unused\n\
+         unused-dependency     left-pad (packages/shared)\n\
+         misplaced-dependency  supertest (packages/shared): only tests use it, move it to devDependencies\n\
+         \nerrors: 3, warnings: 0\n",
+        "the export app uses stays alive"
+    );
+    let run = prunr(
+        "workspaces-npm",
+        &["check", "--workspace", "./packages/app/"],
+    );
+    assert_eq!(
+        run.stdout,
+        "missing-dependency    packages/app/src/index.js: lodash\n\nerrors: 1, warnings: 0\n"
+    );
+    let run = prunr("workspaces-npm", &["check", "--workspace", "."]);
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let run = prunr("baseline", &["check", "--workspace", "."]);
+    assert!(
+        run.stdout.contains("stale-baseline"),
+        "the baseline of the package: {}",
+        run.stdout
+    );
+    let run = prunr("workspaces-npm", &["check", "--workspace", "packages/nope"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: unknown workspace `packages/nope`\n");
+}
+
+#[test]
+fn summary_counts_the_findings_by_kind_and_by_package() {
+    let run = prunr("workspaces-npm", &["check", "--summary"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-file           1\n\
+         \x20 unused-export         1\n\
+         \x20 unused-dependency     1\n\
+         \x20 misplaced-dependency  1\n\
+         \x20 missing-dependency    1\n\
+         \nby package:\n\
+         \x20 packages/app          1\n\
+         \x20 packages/lib          1\n\
+         \x20 packages/shared       3\n\
+         \nerrors: 5, warnings: 0\n"
+    );
+    let run = prunr("rules-and-ignore", &["check", "--summary"]);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-export         1\n\
+         \x20 circular-import       1\n\
+         \x20 unresolved-require    1\n\
+         \nby package:\n\
+         \x20 .                     3\n\
+         \nerrors: 2, warnings: 1\n"
+    );
+    let run = prunr("baseline", &["check", "--summary"]);
+    assert_eq!(
+        run.stdout,
+        "by kind:\n\
+         \x20 unused-export         1\n\
+         \x20 stale-baseline        1\n\
+         \nby package:\n\
+         \x20 .                     2\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let run = prunr("pnpm-catalog", &["check", "--workspace", ".", "--summary"]);
+    assert!(
+        run.stdout.contains("  unused-catalog-entry  2\n"),
+        "a catalog entry is in the root: {}",
+        run.stdout
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let long = "packages/a-package-with-a-long-name";
+    for (file, text) in [
+        (
+            "package.json",
+            r#"{ "private": true, "workspaces": ["packages/*"] }"#,
+        ),
+        ("prunr.json", r#"{ "entries": { "production": [] } }"#),
+        (
+            "packages/a-package-with-a-long-name/package.json",
+            r#"{ "private": true }"#,
+        ),
+        ("packages/a-package-with-a-long-name/dead.js", ""),
+    ] {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let run = run_in(dir.path(), &["check", "--summary"]);
+    assert!(
+        run.stdout.contains(&format!("\n  {long}  1\n")),
+        "a long name keeps a gap before its count: {}",
+        run.stdout
+    );
+    let run = prunr("clean", &["check", "--summary"]);
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let run = prunr("clean", &["check", "--summary", "--json"]);
+    assert_eq!(run.code, 2, "--summary is an output format");
 }
 
 #[test]
@@ -2008,7 +2208,12 @@ fn jest_mocks_and_module_name_mapper_resolve_their_names() {
 fn vite_resolve_alias_resolves_its_names() {
     let run = check("aliases/vite");
     assert_eq!(run.code, 0, "{}", run.stdout);
-    assert_eq!(run.stdout, "No findings.\n");
+    assert_eq!(
+        run.stdout,
+        "unresolved-require    src/main.js: @/generated/data.json (warning)\n\
+         \nerrors: 0, warnings: 1\n",
+        "a name an alias maps to nothing is reported as the code writes it"
+    );
 }
 
 #[test]
@@ -2125,5 +2330,65 @@ fn vitepress_pages_theme_and_page_scripts_are_part_of_the_graph() {
     assert_eq!(
         run.stdout,
         "unused-file           docs/.vitepress/theme/components/Orphan.vue\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn knex_sequelize_and_typeorm_migrations_seeds_models_and_entities_are_entries() {
+    let run = check("migrations-and-orms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn pm2_apps_the_file_nodemon_runs_and_serverless_handlers_are_entries() {
+    let run = check("process-managers");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn turbo_nx_lerna_graphql_codegen_and_release_it_configs_are_read() {
+    let run = check("monorepo-tools");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn docusaurus_pages_theme_config_plugins_and_its_modules_are_part_of_the_graph() {
+    let run = check("docusaurus");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/Orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn electron_expo_and_sentry_entries_hooks_and_config_plugins_are_read() {
+    let run = check("app-platforms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/mobile/lib/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() {
+    let run = check("gatsby-and-eleventy");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }

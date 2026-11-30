@@ -1,5 +1,7 @@
 //! How findings are printed.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use crate::checks::Finding;
@@ -262,7 +264,7 @@ pub fn markdown(
 }
 
 /// Where a finding is: its file and, when it has one, its line.
-fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
+pub(crate) fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
     let facts = |file: &String| &project.files[file].facts;
     let manifest = |package: &str, workspace: &Option<String>| {
         let file = manifest_path(workspace);
@@ -384,6 +386,44 @@ fn note(finding: &Finding) -> &'static str {
 fn stale_entry(finding: &Finding) -> String {
     let (kind, detail) = describe(finding);
     format!("{kind} {detail} (fixed: run `prunr baseline`)")
+}
+
+/// How many findings there are of each kind and in each package of the repository (`.` for
+/// the root one), and the summary of the human report.
+pub fn counts(findings: &[Finding], stale: &[Finding], project: &Project, rules: &Rules) -> String {
+    if findings.is_empty() && stale.is_empty() {
+        return "No findings.\n".into();
+    }
+    let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut packages: BTreeMap<&str, usize> = BTreeMap::new();
+    let all = findings
+        .iter()
+        .map(|f| (f, f.kind()))
+        .chain(stale.iter().map(|f| (f, "stale-baseline")));
+    for (finding, kind) in all {
+        *kinds.entry(kind).or_default() += 1;
+        let dir = match finding.workspace(project) {
+            "" => ".",
+            dir => dir,
+        };
+        *packages.entry(dir).or_default() += 1;
+    }
+    let mut out = String::from("by kind:\n");
+    let order = crate::checks::KINDS.iter().chain(&["stale-baseline"]);
+    for (kind, count) in order.filter_map(|kind| Some((kind, kinds.get(kind)?))) {
+        out.push_str(&format!("  {kind:<22}{count}\n"));
+    }
+    out.push_str("\nby package:\n");
+    let width = packages
+        .keys()
+        .map(|dir| dir.len() + 2)
+        .max()
+        .unwrap_or(0)
+        .max(22);
+    for (dir, count) in packages {
+        out.push_str(&format!("  {dir:<width$}{count}\n"));
+    }
+    out + &summary(findings, stale, rules)
 }
 
 fn summary(findings: &[Finding], stale: &[Finding], rules: &Rules) -> String {

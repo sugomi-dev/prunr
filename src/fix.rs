@@ -23,8 +23,9 @@ pub struct Plan {
 }
 
 /// What fixing `findings` takes. Findings it cannot fix by itself (a missing dependency, a
-/// cycle, what only tests use) are left out.
-pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
+/// cycle) are left out, and so is what only tests use unless `test_only`: removing it breaks
+/// the tests that import it.
+pub fn plan(project: &Project, findings: &[Finding], test_only: bool) -> Plan {
     let mut plan = Plan::default();
     let mut removals: BTreeMap<&FileId, Vec<(&Finding, Removal)>> = BTreeMap::new();
     // Each `package.json` as it was, and as the fixes leave it.
@@ -34,31 +35,31 @@ pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
         match finding {
             Finding::UnusedFile {
                 file,
-                test_only: false,
-            } => {
+                test_only: only_tests,
+            } if test_only || !only_tests => {
                 plan.delete.insert(file.clone());
                 plan.fixed.push(finding.clone());
             }
             Finding::UnusedExport {
                 file,
                 symbol,
-                test_only: false,
+                test_only: only_tests,
             }
             | Finding::UnusedType {
                 file,
                 symbol,
-                test_only: false,
+                test_only: only_tests,
             }
             | Finding::UnusedEnumMember {
                 file,
                 symbol,
-                test_only: false,
+                test_only: only_tests,
             }
             | Finding::UnusedClassMember {
                 file,
                 symbol,
-                test_only: false,
-            } => {
+                test_only: only_tests,
+            } if test_only || !only_tests => {
                 let path: Vec<String> = symbol.split('.').map(str::to_string).collect();
                 let facts = &project.files[file].facts;
                 // Its own file uses it: removing the export would remove what that file uses.
@@ -140,6 +141,44 @@ pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
     plan.fixed
         .sort_by_key(|finding| findings.iter().position(|f| f == finding));
     plan
+}
+
+/// The imports that `plan` breaks, as `file:line: what`: those of a file it deletes, and those
+/// of an export it removes. The files that have them are the tests of what only tests use.
+pub fn broken(project: &Project, plan: &Plan) -> BTreeSet<String> {
+    let mut removed: BTreeMap<&FileId, Vec<Vec<String>>> = BTreeMap::new();
+    for finding in &plan.fixed {
+        if let Finding::UnusedExport { file, symbol, .. }
+        | Finding::UnusedType { file, symbol, .. }
+        | Finding::UnusedEnumMember { file, symbol, .. }
+        | Finding::UnusedClassMember { file, symbol, .. } = finding
+        {
+            removed
+                .entry(file)
+                .or_default()
+                .push(symbol.split('.').map(str::to_string).collect());
+        }
+    }
+    let mut broken = BTreeSet::new();
+    let files = project
+        .files
+        .iter()
+        .filter(|(id, _)| !plan.delete.contains(*id));
+    for (id, file) in files {
+        for edge in &file.edges {
+            let line = file.edge_lines[&edge.target];
+            if plan.delete.contains(&edge.target) {
+                broken.insert(format!("{id}:{line}: {}", edge.target));
+            }
+            for symbol in removed.get(&edge.target).into_iter().flatten() {
+                if edge.uses.iter().any(|used| used.path.starts_with(symbol)) {
+                    let symbol = symbol.join(".");
+                    broken.insert(format!("{id}:{line}: {symbol} from {}", edge.target));
+                }
+            }
+        }
+    }
+    broken
 }
 
 /// The text of the `package.json` of `workspace` as the fixes so far leave it, read the first
@@ -357,7 +396,7 @@ mod tests {
             symbol: "E.B".into(),
             test_only: false,
         }];
-        let plan = plan(&project, &findings);
+        let plan = plan(&project, &findings, false);
         assert_eq!(plan.files["e.ts"], "export enum E {\n  A,\n  C,\n}\n");
         assert_eq!(plan.fixed, findings);
     }
@@ -375,7 +414,7 @@ mod tests {
                 workspace: None,
             },
         ];
-        let plan = plan(&project, &findings);
+        let plan = plan(&project, &findings, false);
         assert!(plan.fixed.is_empty());
         assert!(plan.manifests.is_empty());
     }
@@ -394,7 +433,7 @@ mod tests {
                 test_only: false,
             },
         ];
-        let plan = plan(&project, &findings);
+        let plan = plan(&project, &findings, false);
         assert_eq!(plan.delete, BTreeSet::from(["a.js".to_string()]));
         assert!(plan.files.is_empty());
         assert_eq!(plan.fixed, findings[..1]);
@@ -417,7 +456,7 @@ mod tests {
                 cycle: vec!["a.js".into(), "a.js".into()],
             },
         ];
-        let plan = plan(&project, &findings);
+        let plan = plan(&project, &findings, false);
         assert!(plan.fixed.is_empty());
         assert!(plan.delete.is_empty() && plan.files.is_empty());
     }

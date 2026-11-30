@@ -1,0 +1,19 @@
+{
+  "name": "monorepo-tools",
+  "private": true,
+  "devDependencies": {
+    "@graphql-codegen/cli": "^5.0.0",
+    "@graphql-codegen/client-preset": "^4.0.0",
+    "@graphql-codegen/typescript": "^4.0.0",
+    "@nx/js": "^20.0.0",
+    "@nx/vite": "^20.0.0",
+    "@release-it/conventional-changelog": "^10.0.0",
+    "auto-changelog": "^2.0.0",
+    "lerna": "^8.0.0",
+    "nx": "^20.0.0",
+    "prettier": "^3.0.0",
+    "release-it": "^19.0.0",
+    "turbo": "^2.0.0",
+    "unused-dev": "^1.0.0"
+  }
+}

@@ -1,0 +1,68 @@
+# prunr e Knip em números
+
+Os dois rodaram nos mesmos 100 projetos open source do [corpus de validação](../../corpus/README.md)
+(Express, webpack, Mocha, Nest, TanStack Query, ESLint...), cada um fixado num commit, com as
+dependências instaladas, um projeto por vez, numa máquina Linux de 32 núcleos. Para reproduzir:
+
+```sh
+cargo build --release && node corpus/run.mjs --install --knip --jobs 1
+```
+
+## Tempo
+
+| | prunr | Knip |
+|---|---|---|
+| Os 85 projetos em que os dois rodaram, somados | 2,6 s | 158 s |
+| Mediana por projeto | 0,014 s | 1,61 s |
+| webpack (27 mil arquivos fonte) | 0,64 s | 6,96 s |
+| date-fns | 0,10 s | 4,74 s |
+| Express | 0,01 s | 1,57 s |
+
+O tempo do Knip inclui a partida do Node. A tabela de todos os projetos está no
+[benchmark](../benchmark.md).
+
+## Onde roda
+
+O prunr rodou nos 100 projetos. O Knip executa as configurações das ferramentas para lê-las, e em
+7 parou num erro ao carregar uma delas (ESLint, Vite, tRPC, TanStack Query, Excalidraw,
+browserify, markdown-it); em outros 8 não rodou porque a instalação das dependências falhou. O
+prunr lê as configurações sem executá-las e não precisa de `node_modules` para rodar.
+
+## Achados
+
+Somando os 85 projetos em que os dois rodaram:
+
+| | Os dois | Só o prunr | Só o Knip |
+|---|---|---|---|
+| Arquivos sem uso | 20.951 | 838 | 26.039 |
+| Exports sem uso | 175 | 92 | 6.001 |
+| Dependências sem uso | 492 | 112 | 474 |
+
+As diferenças foram conferidas uma a uma ([benchmark](../benchmark.md#o-que-só-o-knip-aponta)):
+
+- **O que só o Knip aponta** é, na maior parte, decisão de desenho ou uso que ele não vê:
+  arquivos em pastas de fixtures de teste (cerca de 20 mil), arquivos que um test runner que ele
+  não conhece roda (mais de 5 mil), exports usados no próprio arquivo, a interface de uma entrada
+  publicada, e módulos usados inteiros (passados adiante, lidos por chave computada).
+- **O que só o prunr aponta** inclui o que o Knip não segue: o CommonJS `const X = require(...)`
+  seguido de `X.nome`, o `module.exports = { a, b }` com chaves sem uso, e os pacotes de um
+  monorepo cujos workspaces ele não lê.
+
+Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma correção.
+
+## O que o prunr tem a mais
+
+- `prunr why`: a cadeia de imports até uma entrada, quem usa um export, por que um pacote é
+  usado.
+- `--since <ref>`, baseline e `--workspace <pasta>` para adotar num código existente.
+- `prunr fix --test-only`, que apaga o que só os testes usam e lista os imports de teste que
+  quebram.
+- `misplaced-dependency` (em `dependencies`, mas só os testes usam) e `circular-import`.
+
+## O que o Knip tem a mais
+
+- Mais plugins (o prunr tem cerca de 65) e configurações em JavaScript executadas: uma
+  configuração montada por função, que o prunr não consegue ler sem executar, ele lê.
+- O modo `--strict` e o relatório de `exports` em namespaces.
+
+Veja também [Migrando do Knip](en/migrating-from-knip.md).

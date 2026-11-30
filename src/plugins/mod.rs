@@ -14,22 +14,36 @@ mod angular;
 mod astro;
 mod chartjs_node_canvas;
 mod compile;
+mod docusaurus;
 mod drizzle;
+mod electron;
+mod eleventy;
+mod expo;
+mod gatsby;
+mod graphql_codegen;
 mod jest;
+mod knex;
 mod mdx;
 mod mocha;
 mod nest;
 mod next;
+mod nodemon;
 mod nuxt;
+mod nx;
 mod playwright;
+mod pm2;
 mod postcss;
 mod react;
 mod react_router;
 mod runners;
+mod sentry;
+mod sequelize;
+mod serverless;
 mod static_config;
 mod svelte;
 mod sveltekit;
 mod tools;
+mod typeorm;
 mod typescript;
 mod vite;
 mod vitepress;
@@ -46,6 +60,8 @@ pub struct Context<'a> {
     pub declared: &'a BTreeSet<String>,
     /// The whole `package.json`.
     pub manifest: &'a Value,
+    /// Every file of the repository, walked once for all the packages and plugins.
+    pub files: &'a [std::path::PathBuf],
 }
 
 impl Context<'_> {
@@ -227,6 +243,21 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &vitest::Vitest,
     &playwright::Playwright,
     &drizzle::DrizzleKit,
+    &knex::Knex,
+    &sequelize::SequelizeCli,
+    &typeorm::TypeOrm,
+    &pm2::Pm2,
+    &nodemon::Nodemon,
+    &serverless::Serverless,
+    &nx::Nx,
+    &graphql_codegen::GraphqlCodegen,
+    &docusaurus::Docusaurus,
+    &gatsby::Gatsby,
+    &eleventy::Eleventy,
+    &sentry::SentryNext,
+    &electron::Electron,
+    &electron::ElectronBuilder,
+    &expo::Expo,
     &postcss::PostCss,
     &vite::Vite,
     &react::React,
@@ -267,6 +298,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::CHANGESETS,
     &tools::SEMANTIC_RELEASE,
     &tools::LEFTHOOK,
+    &tools::TURBO,
+    &tools::LERNA,
+    &tools::RELEASE_IT,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -301,6 +335,36 @@ pub(super) fn normalize(path: &Path) -> String {
         }
     }
     parts.join("/")
+}
+
+/// The extensions of source files, in the order a file is looked for under another one.
+const SOURCE_EXTENSIONS: &[&str] = &["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+
+/// The source file a path a configuration names stands for, relative to the root: the file
+/// itself, else one with a source extension in place of its own (or of none: `src/handler`),
+/// also in the sources when the path is in a build folder (`dist/server.js`: `src/server.ts`).
+pub(super) fn source_file(root: &Path, path: &str) -> Option<String> {
+    let path = normalize(Path::new(path));
+    crate::project::from_build(&path)
+        .into_iter()
+        .find_map(|candidate| {
+            if root.join(&candidate).is_file() {
+                return Some(candidate);
+            }
+            let stem = match candidate.rsplit_once('.') {
+                Some((stem, extension)) if SOURCE_EXTENSIONS.contains(&extension) => stem,
+                _ => &candidate,
+            };
+            SOURCE_EXTENSIONS
+                .iter()
+                .map(|extension| format!("{stem}.{extension}"))
+                .find(|file| root.join(file).is_file())
+        })
+}
+
+/// The glob of everything in a folder a configuration names (`./db/migrations/**`).
+pub(super) fn folder(path: &str) -> String {
+    format!("{}/**", normalize(Path::new(path)))
 }
 
 /// A path a tool's configuration gives in a build folder (`./build/compiled/test/**`), in the
@@ -458,7 +522,9 @@ pub(crate) mod testing {
     pub fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         for (path, content) in files {
-            std::fs::write(dir.path().join(path), content).unwrap();
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
         }
         dir
     }
@@ -478,6 +544,7 @@ pub(crate) mod testing {
                 root,
                 declared: packages,
                 manifest,
+                files: &crate::walk::files(root),
             },
             &BTreeMap::new(),
         )
@@ -511,6 +578,21 @@ mod tests {
                 "vitest",
                 "@playwright/test",
                 "drizzle-kit",
+                "knex",
+                "sequelize-cli",
+                "typeorm",
+                "pm2",
+                "nodemon",
+                "serverless",
+                "nx",
+                "@graphql-codegen/cli",
+                "@docusaurus/core",
+                "gatsby",
+                "@11ty/eleventy",
+                "@sentry/nextjs",
+                "electron",
+                "electron-builder",
+                "expo",
                 "postcss",
                 "vite",
                 "react",
@@ -550,7 +632,10 @@ mod tests {
                 "typedoc",
                 "@changesets/cli",
                 "semantic-release",
-                "lefthook"
+                "lefthook",
+                "turbo",
+                "lerna",
+                "release-it"
             ]
         );
     }

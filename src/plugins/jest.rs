@@ -42,20 +42,13 @@ impl Plugin for Jest {
 /// The files of the `__mocks__` folders: Jest resolves the name of each (`createRuntime` for
 /// `__mocks__/createRuntime.js`) to it. The mock of a declared package stays the package's.
 fn mocks(context: &Context, contribution: &mut Contribution) {
-    let walker = ignore::WalkBuilder::new(context.root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build();
-    let files = walker
-        .flatten()
-        .filter(|entry| entry.path().is_file())
-        .filter_map(|entry| {
-            let path = entry.path().strip_prefix(context.root).ok()?;
-            Some(
-                path.to_string_lossy()
-                    .replace(std::path::MAIN_SEPARATOR, "/"),
-            )
-        });
+    let files = context.files.iter().filter_map(|path| {
+        let path = path.strip_prefix(context.root).ok()?;
+        Some(
+            path.to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/"),
+        )
+    });
     for path in files {
         let mock = path
             .split_once("__mocks__/")

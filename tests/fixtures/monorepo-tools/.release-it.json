@@ -1,0 +1,4 @@
+{
+  "plugins": { "@release-it/conventional-changelog": { "preset": "angular" } },
+  "hooks": { "after:bump": "auto-changelog -p" }
+}

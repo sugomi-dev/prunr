@@ -11,7 +11,7 @@ use serde_json::Value;
 /// Each tool's declaration adds up: `workspaces` in `package.json` (npm, yarn, bun),
 /// `pnpm-workspace.yaml`, `lerna.json`, `rush.json`, and the folders with an nx `project.json`.
 /// turbo uses the package manager's. A file that does not parse adds nothing.
-pub fn discover(root: &Path) -> Vec<String> {
+pub fn discover(root: &Path, files: &[std::path::PathBuf]) -> Vec<String> {
     let mut patterns: Vec<String> = Vec::new();
     let manifest = read_json(root, "package.json");
     let workspaces = &manifest["workspaces"];
@@ -51,19 +51,12 @@ pub fn discover(root: &Path) -> Vec<String> {
     let include = matcher(&include, "");
     let exclude = matcher(&exclude, "!");
     let mut found = BTreeSet::new();
-    let walker = ignore::WalkBuilder::new(root)
-        .require_git(false)
-        .filter_entry(|entry| entry.file_name() != "node_modules")
-        .build();
-    for entry in walker.flatten() {
-        let name = entry.file_name().to_string_lossy();
-        let Some(dir) = entry
-            .path()
+    for path in files {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let dir = path
             .parent()
             .and_then(|dir| dir.strip_prefix(root).ok())
-        else {
-            continue;
-        };
+            .expect("walked files are under the root");
         let dir = dir.to_string_lossy().replace('\\', "/");
         let declared = name == "package.json" && include.is_match(&dir) && !exclude.is_match(&dir);
         if !dir.is_empty() && (declared || name == "project.json") {
@@ -198,7 +191,7 @@ mod tests {
         let mut files = PACKAGES.to_vec();
         files.push(declaration);
         let dir = repository(&files);
-        discover(dir.path())
+        discover(dir.path(), &crate::walk::files(dir.path()))
     }
 
     fn dirs(items: &[&str]) -> Vec<String> {
@@ -208,7 +201,7 @@ mod tests {
     #[test]
     fn a_repository_of_one_package_has_no_workspaces() {
         let dir = repository(&[("package.json", "{}")]);
-        assert!(discover(dir.path()).is_empty());
+        assert!(discover(dir.path(), &crate::walk::files(dir.path())).is_empty());
     }
 
     #[test]
@@ -323,7 +316,7 @@ mod tests {
         files.push(("pnpm-workspace.yaml", "packages:\n  - packages/b\n"));
         let dir = repository(&files);
         assert_eq!(
-            discover(dir.path()),
+            discover(dir.path(), &crate::walk::files(dir.path())),
             dirs(&["apps/web", "packages/a", "packages/b"])
         );
     }

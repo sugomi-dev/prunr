@@ -3,7 +3,7 @@
   "displayName": "prunr",
   "description": "Dead code findings from prunr as diagnostics: unused files, exports and dependencies",
   "version": "0.1.0",
-  "publisher": "sugomi",
+  "publisher": "sugomi-dev",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -41,7 +41,7 @@
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
-    "@vscode/vsce": "^3.2.0",
+    "@vscode/vsce": "^4.1.1",
     "ovsx": "^0.10.12"
   }
 }

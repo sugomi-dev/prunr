@@ -58,4 +58,29 @@ mod tests {
         let found = setup(dir.path(), &declared(&["taskfile"]), &json!({}));
         assert!(found.scripts.is_empty());
     }
+
+    #[test]
+    fn only_the_first_file_task_finds_is_read() {
+        // Task reads the first file it finds, and on Windows `Taskfile.yml` is `taskfile.yml`.
+        let dir = project(&[
+            (
+                "Taskfile.yml",
+                "version: '3'
+tasks:
+  a:
+    cmd: node a.js
+",
+            ),
+            (
+                "Taskfile.dist.yml",
+                "version: '3'
+tasks:
+  b:
+    cmd: node b.js
+",
+            ),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(found.scripts, strings(&["node a.js"]));
+    }
 }

@@ -1,0 +1,6 @@
+{
+  "spec_dir": "spec",
+  "spec_files": ["**/*[sS]pec.js", "!**/skip/**"],
+  "helpers": ["helpers/**/*.js"],
+  "requires": ["@babel/register"]
+}

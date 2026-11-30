@@ -1,0 +1,6 @@
+{
+  // the rules
+  "config": { "default": true },
+  "customRules": ["markdownlint-rule-titlecase"],
+  "markdownItPlugins": [["markdown-it-emoji"]]
+}

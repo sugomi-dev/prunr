@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/sugomi-dev/prunr/compare/v0.7.0...v0.7.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* the vs code extension shows its icon and explains how to use it on the marketplace ([#105](https://github.com/sugomi-dev/prunr/issues/105)) ([ac26abe](https://github.com/sugomi-dev/prunr/commit/ac26abed9ef46f40515c2536a1d4b3f673549ba4))
+
 ## [0.7.0](https://github.com/sugomi-dev/prunr/compare/v0.6.1...v0.7.0) (2026-11-30)
 
 

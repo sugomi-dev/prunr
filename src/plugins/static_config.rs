@@ -54,6 +54,12 @@ pub fn static_config(source: &str, path: &std::path::Path) -> Option<Value> {
     }
 }
 
+/// The objects `new <class>(...)` gets as its first argument, in the declarations and exports of
+/// a file (`export const source = new DataSource({ ... })`).
+pub fn constructed(_source: &str, _path: &std::path::Path, _class: &str) -> Vec<Value> {
+    Vec::new()
+}
+
 /// The JSON value of a literal expression; `null` for anything else.
 fn value(expression: &Expression, constants: &BTreeMap<&str, &Expression>) -> Value {
     match expression.get_inner_expression() {
@@ -178,5 +184,66 @@ mod tests {
     #[test]
     fn a_config_that_does_not_parse_is_unknown() {
         assert_eq!(config("jest.config.js", "module.exports = {"), None);
+    }
+
+    #[test]
+    fn paths_built_from_the_config_folder_are_relative_to_the_root() {
+        assert_eq!(
+            config(
+                "src/db/data-source.ts",
+                r#"import path from "path";
+                   export default {
+                       a: path.join(__dirname, "migrations", "*.ts"),
+                       b: __dirname + "/../entity/*.ts",
+                       c: `${__dirname}/subscriber/*.ts`,
+                       d: path.resolve("db", "seeds"),
+                       e: join(__dirname, ".."),
+                       f: "x" + `y`,
+                       g: path.join(__dirname, other),
+                       h: `${other}/x`,
+                       i: __dirname,
+                       j: __dirname - 1,
+                       k: path.normalize(__dirname, "x"),
+                       l: other.join("a", "b"),
+                   };"#
+            ),
+            Some(json!({
+                "a": "./src/db/migrations/*.ts", "b": "./src/entity/*.ts",
+                "c": "./src/db/subscriber/*.ts", "d": "db/seeds", "e": "./src", "f": "xy",
+                "g": null, "h": null, "i": null, "j": null, "k": null, "l": "a/b"
+            }))
+        );
+        assert_eq!(
+            config(
+                ".sequelizerc",
+                "module.exports = { m: path.resolve(__dirname, 'db') };"
+            ),
+            Some(json!({ "m": "./db" }))
+        );
+    }
+
+    #[test]
+    fn the_options_a_class_is_constructed_with_are_read() {
+        let source = r#"
+            import { DataSource } from "typeorm";
+            export const AppDataSource = new DataSource({ migrations: ["src/migration/*.ts"] });
+            const other = new DataSource({ entities: ["a"] });
+            export default new DataSource({ subscribers: ["b"] });
+            module.exports = new DataSource({ type: "c" });
+            const skipped = new Other({ x: 1 }), none = new DataSource(), runtime = new DataSource(options);
+            export function f() {}
+            new DataSource({ ignored: true });
+        "#;
+        assert_eq!(
+            constructed(source, std::path::Path::new("data-source.ts"), "DataSource"),
+            vec![
+                json!({ "migrations": ["src/migration/*.ts"] }),
+                json!({ "entities": ["a"] }),
+                json!({ "subscribers": ["b"] }),
+                json!({ "type": "c" }),
+            ]
+        );
+        let broken = constructed("new (", std::path::Path::new("x.ts"), "DataSource");
+        assert!(broken.is_empty());
     }
 }

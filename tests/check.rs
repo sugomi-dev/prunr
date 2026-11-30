@@ -2327,3 +2327,13 @@ fn vitepress_pages_theme_and_page_scripts_are_part_of_the_graph() {
         "unused-file           docs/.vitepress/theme/components/Orphan.vue\n\nerrors: 1, warnings: 0\n"
     );
 }
+
+#[test]
+fn knex_sequelize_and_typeorm_migrations_seeds_models_and_entities_are_entries() {
+    let run = check("migrations-and-orms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

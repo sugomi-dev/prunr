@@ -16,6 +16,7 @@ mod chartjs_node_canvas;
 mod compile;
 mod drizzle;
 mod jest;
+mod knex;
 mod mdx;
 mod mocha;
 mod nest;
@@ -26,10 +27,12 @@ mod postcss;
 mod react;
 mod react_router;
 mod runners;
+mod sequelize;
 mod static_config;
 mod svelte;
 mod sveltekit;
 mod tools;
+mod typeorm;
 mod typescript;
 mod vite;
 mod vitepress;
@@ -229,6 +232,9 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &vitest::Vitest,
     &playwright::Playwright,
     &drizzle::DrizzleKit,
+    &knex::Knex,
+    &sequelize::SequelizeCli,
+    &typeorm::TypeOrm,
     &postcss::PostCss,
     &vite::Vite,
     &react::React,
@@ -460,7 +466,9 @@ pub(crate) mod testing {
     pub fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         for (path, content) in files {
-            std::fs::write(dir.path().join(path), content).unwrap();
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
         }
         dir
     }
@@ -514,6 +522,9 @@ mod tests {
                 "vitest",
                 "@playwright/test",
                 "drizzle-kit",
+                "knex",
+                "sequelize-cli",
+                "typeorm",
                 "postcss",
                 "vite",
                 "react",

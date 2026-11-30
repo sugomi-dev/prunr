@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/sugomi-dev/prunr/compare/v0.7.2...v0.8.0) (2026-11-30)
+
+
+### Features
+
+* plugins for every tool knip has a plugin for ([#110](https://github.com/sugomi-dev/prunr/issues/110)) ([56511d1](https://github.com/sugomi-dev/prunr/commit/56511d14965c6ab0c5d35cf8684ec6358db823c4))
+
 ## [0.7.2](https://github.com/sugomi-dev/prunr/compare/v0.7.1...v0.7.2) (2026-11-30)
 
 

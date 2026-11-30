@@ -1,0 +1,10 @@
+{
+  "name": "svelte-lib",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "package": "svelte-package" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "svelte": "./dist/index.js" } },
+  "svelte": "./dist/index.js",
+  "peerDependencies": { "svelte": "^5.0.0" },
+  "devDependencies": { "@sveltejs/package": "^2.3.0", "svelte": "^5.0.0" }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "components",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "dependencies": { "@github/catalyst": "^1.7.0", "@microsoft/fast-element": "^2.0.0", "lit": "^3.2.0" }
+}

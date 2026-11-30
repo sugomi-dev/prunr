@@ -2567,3 +2567,68 @@ fn backend_service_configs_manifests_and_conventions_name_entries_and_packages()
         "unused-file           packages/og/lib/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+#[test]
+fn vite_plugins_read_their_options_in_the_vite_config() {
+    let run = check("vite-plugins");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn auto_imported_components_and_composables_are_used_where_their_names_are() {
+    let run = check("vue-auto-imports");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/UnusedCard.vue\n\
+         unused-file           src/composables/unused.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn quasar_qwik_vike_nitro_wxt_solid_and_nuxt_i18n_files_are_entries_by_convention() {
+    let run = check("web-frameworks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/nitro/server/lib/orphan.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_registered_custom_element_is_used_and_stencil_components_are_entries() {
+    let run = check("web-components");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/stencil/src/components/my-button/orphan.ts\n\
+         unused-export         packages/components/src/my-element.ts: unusedHelper\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn ember_and_marko_files_are_entries_and_svelte_package_maps_its_build_to_src_lib() {
+    let run = check("ember-marko-svelte-package");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/ember-app/app/utils/orphan.js\n\
+         unused-dependency     unused-dev\n\
+         unused-dependency     unused-taglib (packages/marko-app)\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}

@@ -1,0 +1,13 @@
+{
+  "name": "ember-app",
+  "private": true,
+  "scripts": { "build": "ember build" },
+  "devDependencies": {
+    "@glimmer/component": "^2.0.0",
+    "ember-cli": "^6.0.0",
+    "ember-qunit": "^9.0.0",
+    "ember-resolver": "^13.0.0",
+    "ember-source": "^6.0.0",
+    "qunit": "^2.24.0"
+  }
+}

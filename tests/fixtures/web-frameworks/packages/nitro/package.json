@@ -1,0 +1,13 @@
+{
+  "name": "nitro-app",
+  "private": true,
+  "scripts": {
+    "build": "nitro build"
+  },
+  "dependencies": {
+    "nitropack": "^2.10.0"
+  },
+  "devDependencies": {
+    "nitro-cloudflare-dev": "^0.2.0"
+  }
+}

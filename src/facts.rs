@@ -109,6 +109,11 @@ pub struct Facts {
     /// expression (`` $`tsc -p .` ``), or a call's first argument, a string, with the strings of
     /// the array after it (`execa("tsc", ["-p", "."])`). The specifier of a global is empty.
     pub commands: Vec<(String, String, String)>,
+    /// The decorators of the exported classes that a package exports, as `(export, specifier,
+    /// imported name)`: `@customElement("x")` from `lit/decorators.js` is
+    /// `(["X"], "lit/decorators.js", "customElement")`, and `@ns.controller` with `ns` a namespace
+    /// import has the member's name. A framework may register the class by them.
+    pub decorated: Vec<(Vec<String>, String, String)>,
     /// Groups of ESM exports that are the same local binding (`export { a, a as b }`), by
     /// name; `default` is not one.
     pub duplicate_exports: Vec<Vec<String>>,
@@ -233,6 +238,12 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
         semantic: &semantic,
         source,
         markup,
+        jsx: semantic.nodes().iter().any(|node| {
+            matches!(
+                node.kind(),
+                AstKind::JSXElement(_) | AstKind::JSXFragment(_)
+            )
+        }),
         facts: Facts::default(),
         exports: BTreeMap::new(),
         reads: BTreeSet::new(),
@@ -324,6 +335,9 @@ struct Analyzer<'s, 'a> {
     source: &'s str,
     /// The scripts of a markup file: their bindings are used even without a reference.
     markup: bool,
+    /// The file has JSX, which the classic runtime compiles to calls of a factory in scope: an
+    /// import named like one (`React`, `h`, `Fragment`) is used by it.
+    jsx: bool,
     facts: Facts,
     /// Every export, and whether the file uses it itself.
     exports: BTreeMap<Path, bool>,
@@ -396,6 +410,9 @@ fn call_command(arguments: &[Argument]) -> Option<String> {
     }
     Some(words.join(" "))
 }
+/// The names the classic JSX runtimes call: TypeScript's and Babel's default (`React`), the
+/// `h` of Preact, Stencil and Vue, and the fragment of the last ones.
+const JSX_FACTORIES: &[&str] = &["React", "h", "Fragment"];
 
 /// Methods the language or the platform calls by name: never reported.
 const CONVENTIONAL_METHODS: &[&str] = &[
@@ -896,13 +913,15 @@ impl<'a> Analyzer<'_, 'a> {
             };
             uses.insert(used);
         }
-        if !referenced && self.markup {
+        let name = self.semantic.scoping().symbol_name(symbol);
+        let factory = self.jsx && JSX_FACTORIES.contains(&name);
+        if !referenced && (self.markup || factory) {
             uses.insert(Use {
                 path: prefix.to_vec(),
                 whole: true,
             });
         }
-        referenced || self.markup
+        referenced || self.markup || factory
     }
 
     // ---- exports ----
@@ -1218,7 +1237,10 @@ impl<'a> Analyzer<'_, 'a> {
             self.exports.insert(path.clone(), true);
         }
         match semantic.symbol_declaration(symbol).kind() {
-            AstKind::Class(class) => self.export_statics(&path, class, &members),
+            AstKind::Class(class) => {
+                self.export_decorators(&path, class);
+                self.export_statics(&path, class, &members);
+            }
             AstKind::TSEnumDeclaration(enumeration) => {
                 self.export_enum_members(&path, enumeration, &members, whole)
             }
@@ -1253,6 +1275,36 @@ impl<'a> Analyzer<'_, 'a> {
                 });
             self.facts.enum_members.insert(path.clone());
             self.exports.insert(path, used);
+        }
+    }
+
+    /// The decorators of an exported class that a package exports.
+    fn export_decorators(&mut self, path: &[String], class: &Class) {
+        for decorator in &class.decorators {
+            let callee = match &decorator.expression {
+                Expression::CallExpression(call) => &call.callee,
+                expression => expression,
+            };
+            let (ident, member) = match callee {
+                Expression::Identifier(ident) => (ident, None),
+                Expression::StaticMemberExpression(member) => match &member.object {
+                    Expression::Identifier(ident) => (ident, Some(member.property.name.as_str())),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let Some(symbol) = self.symbol_of(ident) else {
+                continue;
+            };
+            let name = match (self.semantic.symbol_declaration(symbol).kind(), member) {
+                (AstKind::ImportSpecifier(specifier), None) => {
+                    specifier.imported.name().to_string()
+                }
+                (AstKind::ImportNamespaceSpecifier(_), Some(member)) => member.to_string(),
+                _ => continue,
+            };
+            let specifier = self.imported_from(symbol).expect("an import has a source");
+            self.facts.decorated.push((path.to_vec(), specifier, name));
         }
     }
 
@@ -1415,6 +1467,7 @@ impl<'a> Analyzer<'_, 'a> {
             ExportDefaultDeclarationKind::FunctionDeclaration(function) => function.id.as_ref(),
             ExportDefaultDeclarationKind::ClassDeclaration(class) => {
                 if class.id.is_none() {
+                    self.export_decorators(&path, class);
                     self.export_statics(&path, class, &BTreeSet::new());
                 }
                 class.id.as_ref()
@@ -2236,6 +2289,54 @@ mod tests {
             [uses(&["default"], false), uses(&["default"], true)]
         );
         assert_eq!(facts.requires[1].uses, [uses(&[], true)]);
+    }
+
+    #[test]
+    fn the_package_decorators_of_an_exported_class_are_recorded() {
+        let facts = facts_at(
+            "index.ts",
+            r#"import { customElement as ce, Other } from "lit/decorators.js";
+               import * as catalyst from "@github/catalyst";
+               import def from "pkg";
+               const local = (x: unknown) => x;
+               @ce("x-a") @Other @catalyst.controller @catalyst.a.b @(catalyst["c"]) @def
+               @local @missing @local.x
+               export class A {}
+               @catalyst.controller class B {}
+               export { B as C };
+               @ce("x-d") export default class {}
+               @ce("x-e") class E {}"#,
+        );
+        let decorated = |export: &str, specifier: &str, name: &str| {
+            (
+                vec![export.to_string()],
+                specifier.to_string(),
+                name.to_string(),
+            )
+        };
+        assert_eq!(
+            facts.decorated,
+            [
+                decorated("A", "lit/decorators.js", "customElement"),
+                decorated("A", "lit/decorators.js", "Other"),
+                decorated("A", "@github/catalyst", "controller"),
+                decorated("C", "@github/catalyst", "controller"),
+                decorated("default", "lit/decorators.js", "customElement"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_jsx_of_a_file_uses_the_classic_factories_it_imports() {
+        let facts = facts_at(
+            "index.tsx",
+            r#"import React from "react"; import { h, Fragment, other } from "preact";
+               export const x = <p />;"#,
+        );
+        assert!(facts.requires[0].unused.is_empty());
+        assert_eq!(facts.requires[1].unused, ["other"]);
+        let facts = facts_at("index.ts", r#"import { h } from "preact";"#);
+        assert_eq!(facts.requires[0].unused, ["h"]);
     }
 
     // ---- ESM exports ----

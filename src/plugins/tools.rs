@@ -1553,6 +1553,21 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
     Some(serde_json::from_str(&json).unwrap_or_else(|_| super::mocha::yaml(&source)))
 }
 
+// Vite and Vue ecosystem and web frameworks
+
+pub const VITE_PWA_ASSETS_GENERATOR: Tool = Tool {
+    name: "@vite-pwa/assets-generator",
+    configs: &[
+        "pwa-assets.config.js",
+        "pwa-assets.config.cjs",
+        "pwa-assets.config.mjs",
+        "pwa-assets.config.ts",
+        "pwa-assets.config.cts",
+        "pwa-assets.config.mts",
+    ],
+    ..BASE
+};
+
 #[cfg(test)]
 mod tests {
     use super::super::Context;

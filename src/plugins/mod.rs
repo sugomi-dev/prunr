@@ -23,10 +23,12 @@ mod compile;
 mod content_mapper;
 mod convex;
 mod cucumber;
+mod custom_elements;
 mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod ember;
 mod esbuild;
 mod eve;
 mod execa;
@@ -42,6 +44,7 @@ mod jest;
 mod karma;
 mod knex;
 mod maestro;
+mod marko;
 mod mcp;
 mod mdx;
 mod metro;
@@ -53,8 +56,10 @@ mod msw;
 mod nest;
 mod netlify;
 mod next;
+mod nitro;
 mod nodemon;
 mod nuxt;
+mod nuxt_i18n;
 mod nx;
 mod nyc;
 mod oclif;
@@ -67,6 +72,8 @@ mod playwright_ct;
 mod pm2;
 mod postcss;
 mod preconstruct;
+mod quasar;
+mod qwik;
 mod railway;
 mod raycast;
 mod react;
@@ -85,7 +92,9 @@ mod serverless;
 mod size_limit;
 mod sst;
 mod static_config;
+mod stencil;
 mod svelte;
+mod svelte_package;
 mod sveltekit;
 mod swc;
 mod tanstack_router;
@@ -96,12 +105,16 @@ mod typeorm;
 mod typescript;
 mod unbuild;
 mod unocss;
+mod unplugin;
 mod varlock;
+mod vike;
 mod vite;
+mod vite_plugins;
 mod vitepress;
 mod vitest;
 mod vue;
 mod webdriver_io;
+mod wxt;
 mod yaml;
 
 pub use compile::{Compiled, Compiler};
@@ -266,6 +279,9 @@ pub struct Contribution {
     /// `execa("tsx", ["x.ts"])`), after `binary` when there is one (`execaNode("x.js")` runs
     /// `node x.js`). The commands are read like the scripts of `package.json`.
     pub command_functions: Vec<(String, String, String)>,
+    /// Decorators that register the exported class they decorate with a framework, which uses
+    /// it without an import: `(library, decorator)` (`("lit", "customElement")`).
+    pub registering: Vec<(String, String)>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -513,6 +529,31 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TAURI,
     &capacitor::Capacitor,
     &varlock::Varlock,
+    // Vite and Vue ecosystem and web frameworks
+    &vite_plugins::Pages,
+    &vite_plugins::Layouts,
+    &vite_plugins::Pwa,
+    &vite_plugins::Laravel,
+    &vite_plugins::Icons,
+    &tools::VITE_PWA_ASSETS_GENERATOR,
+    &unplugin::VueComponents,
+    &unplugin::AutoImport,
+    &unplugin::VueRouter,
+    &unplugin::VueMarkdown,
+    &vite_plugins::Solid,
+    &quasar::Quasar,
+    &qwik::Qwik,
+    &vike::Vike,
+    &nitro::Nitro,
+    &wxt::Wxt,
+    &nuxt_i18n::NuxtI18n,
+    &custom_elements::LIT,
+    &custom_elements::FAST,
+    &custom_elements::CATALYST,
+    &stencil::Stencil,
+    &ember::Ember,
+    &marko::Marko,
+    &svelte_package::SveltePackage,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -1001,6 +1042,31 @@ mod tests {
                 "@tauri-apps/cli",
                 "@capacitor/core",
                 "varlock",
+                // Vite and Vue ecosystem and web frameworks
+                "vite-plugin-pages",
+                "vite-plugin-vue-layouts-next",
+                "vite-plugin-pwa",
+                "laravel-vite-plugin",
+                "unplugin-icons",
+                "@vite-pwa/assets-generator",
+                "unplugin-vue-components",
+                "unplugin-auto-import",
+                "unplugin-vue-router",
+                "unplugin-vue-markdown",
+                "@solidjs/vite-plugin",
+                "@quasar/app-vite",
+                "@builder.io/qwik",
+                "vike",
+                "nitropack",
+                "wxt",
+                "@nuxtjs/i18n",
+                "lit",
+                "@microsoft/fast-element",
+                "@github/catalyst",
+                "@stencil/core",
+                "ember-cli",
+                "marko",
+                "@sveltejs/package",
             ]
         );
     }

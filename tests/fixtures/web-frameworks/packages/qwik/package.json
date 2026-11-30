@@ -1,0 +1,12 @@
+{
+  "name": "qwik-app",
+  "private": true,
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@builder.io/qwik": "^1.9.0",
+    "@builder.io/qwik-city": "^1.9.0",
+    "vite": "^7.0.0"
+  }
+}

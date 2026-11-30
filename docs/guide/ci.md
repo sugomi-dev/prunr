@@ -38,6 +38,7 @@ A Action do prunr baixa a versão pedida do npm e roda o check, sem passo de ins
 | `format` | `github` | `github` (anotações no diff), `sarif` (o code scanning do repositório; o job precisa de `security-events: write`) ou `markdown` (uma tabela no resumo do job). |
 | `since` | | Só o que esse ref não tinha. |
 | `production` | `false` | Só o que vai para produção. |
+| `strict` | `false` | Cada pacote cobrado pelo que tem instalado sozinho ([modo estrito](monorepos.md#modo-estrito)). |
 
 O passo falha quando há achados, e a saída `exit-code` diz o código do check.
 

@@ -53,6 +53,7 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 13. [`prunr fix --test-only`](13-fix-test-only.md)
 - [x] 22. [Um pacote de cada vez num monorepo grande](22-one-package-at-a-time.md)
 - [x] 47. [Depois da paridade: corpus, editor e adoção](47-after-parity.md)
+- [x] 48. [`--strict` e os plugins do Knip](48-strict-and-knip-plugins.md)
 
 ## Fase 1: credibilidade (concluída)
 
@@ -109,13 +110,15 @@ O que quem migra do Knip sente falta, para a troca não custar configuração ne
 - [x] O guia em inglês e a página de migração do Knip ([45](45-english-guide.md)).
 - [x] Peers opcionais, exports usados no próprio arquivo, opções por pacote, `fix --format` e a
   extensão do VS Code ([46](46-knip-parity-rest.md)).
+- [x] `--strict` e os 161 plugins do Knip que faltavam ([48](48-strict-and-knip-plugins.md)).
 
 ## Decidido não fazer
 
-- **Entradas declaradas em arquivos de deploy e CI** (`cloudbuild.yaml`, `Dockerfile`,
-  workflows do GitHub). Um processo que só a infraestrutura inicia é uma entrada do projeto, e é
-  para isso que existe `entries.production`: a configuração deixa explícito o que o código não
-  mostra.
+- **Entradas declaradas em arquivos de deploy** (`cloudbuild.yaml`, `Dockerfile`). Um processo que
+  só a infraestrutura inicia é uma entrada do projeto, e é para isso que existe
+  `entries.production`: a configuração deixa explícito o que o código não mostra. Os comandos dos
+  workflows do GitHub, do Travis e do Railway, que o Knip lê, passaram a ser lidos como scripts no
+  [item 48](48-strict-and-knip-plugins.md).
 
 Antes de tudo, e sempre que um item terminar: rodar o prunr no projeto CommonJS de referência e
 transformar cada divergência em teste (o teste de aceite do [MVP](../mvp/README.md)).

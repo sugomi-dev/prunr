@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use serde_json::Value;
+
 use super::{Context, Contribution, Plugin};
 
 pub struct Vite;
@@ -77,8 +79,39 @@ impl Plugin for Vite {
     }
 }
 
+/// Vite+, the toolchain that bundles Vite: the same pages and `vite.config.*`.
+pub struct VitePlus;
+
+impl Plugin for VitePlus {
+    fn name(&self) -> &'static str {
+        "vite-plus"
+    }
+
+    fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        Vite.contribute(context, contribution);
+    }
+}
+
+/// The options each call of a Vite plugin gets in `vite.config.*`, read without running it: the
+/// plugins are the functions it imports that `wanted` accepts by specifier and imported name.
+/// Empty without a configuration.
+pub(super) fn plugin_options(root: &Path, wanted: impl Fn(&str, &str) -> bool) -> Vec<Value> {
+    config(root)
+        .map(|(name, source)| super::static_config::calls(&source, Path::new(&name), &wanted))
+        .unwrap_or_default()
+}
+
+/// The name and source of the Vite configuration, if there is one.
+pub(super) fn config(root: &Path) -> Option<(String, String)> {
+    super::CONFIG_EXTENSIONS.iter().find_map(|extension| {
+        let name = format!("vite.config.{extension}");
+        let source = std::fs::read_to_string(root.join(&name)).ok()?;
+        Some((name, source))
+    })
+}
+
 /// The `src` of each `<script type="module">` of a page, except the ones on another host.
-fn module_scripts(html: &str) -> Vec<&str> {
+pub(super) fn module_scripts(html: &str) -> Vec<&str> {
     let lower = html.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut rest = 0;
@@ -158,6 +191,20 @@ mod tests {
         assert_eq!(found.files, strings(&["./vite.config.ts"]));
         assert_eq!(found.absolute_roots, strings(&["public", ""]));
         assert!(found.tests.is_empty() && found.packages.is_empty());
+    }
+
+    #[test]
+    fn vite_plus_reads_the_pages_and_config_as_vite_does() {
+        let dir = project(&[
+            (
+                "index.html",
+                r#"<script type="module" src="/src/main.ts"></script>"#,
+            ),
+            ("vite.config.ts", "export default {};"),
+        ]);
+        let found = setup(dir.path(), &declared(&["vite-plus"]), &json!({}));
+        assert_eq!(found.production, strings(&["src/main.ts"]));
+        assert_eq!(found.files, strings(&["./vite.config.ts"]));
     }
 
     #[test]

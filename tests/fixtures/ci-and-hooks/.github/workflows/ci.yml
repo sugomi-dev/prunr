@@ -1,0 +1,13 @@
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: publint # the package
+      - name: Checks
+        run: |
+          node scripts/ci-check.js
+          npx --yes some-tool

@@ -1,0 +1,5 @@
+{
+  "name": "studio",
+  "private": true,
+  "dependencies": { "@sanity/vision": "^3.0.0", "sanity": "^3.0.0" }
+}

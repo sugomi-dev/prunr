@@ -75,6 +75,20 @@ impl Resolver {
             ) => self.plain.resolve_file(from, specifier),
             resolved => resolved,
         };
+        // A file a bundler compiles (`.mdx`, `.vue`) has the tsconfig `paths` of the TypeScript
+        // beside it, though the tsconfig includes only scripts.
+        let compiled = from.extension().is_some_and(|ext| {
+            matches!(
+                ext.to_str(),
+                Some("mdx" | "md" | "vue" | "svelte" | "astro")
+            )
+        });
+        let resolved = match resolved {
+            Err(_) if !local && compiled => self
+                .inner
+                .resolve_file(from.with_extension("ts"), specifier),
+            resolved => resolved,
+        };
         match resolved {
             Ok(resolution) if local || !in_node_modules(resolution.path()) => {
                 Target::File(canonical(resolution.path()))
@@ -244,6 +258,32 @@ mod tests {
         assert_eq!(resolve("#missing"), Target::Unresolved);
         assert_eq!(resolve("pkg"), Target::Package("pkg".into()));
         assert_eq!(resolve("@/missing"), Target::Package("@/missing".into()));
+    }
+
+    #[test]
+    fn a_compiled_file_the_tsconfig_does_not_include_has_its_paths_too() {
+        // The bundler resolves an `.mdx` page as it does the TypeScript beside it, though the
+        // tsconfig only includes `**/*.ts` (Fumadocs, Next.js).
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(
+            root.join("tsconfig.json"),
+            r#"{ "compilerOptions": { "paths": { "@/*": ["./*"] } }, "include": ["**/*.ts"] }"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        std::fs::create_dir_all(root.join("content")).unwrap();
+        std::fs::write(root.join("components/image.ts"), "").unwrap();
+        std::fs::write(root.join("content/page.mdx"), "").unwrap();
+        let resolver = Resolver::default();
+        assert_eq!(
+            resolver.resolve(&root.join("content/page.mdx"), "@/components/image"),
+            file(root, "components/image.ts")
+        );
+        assert_eq!(
+            resolver.resolve(&root.join("content/page.mdx"), "@/components/missing"),
+            Target::Package("@/components".into())
+        );
     }
 
     #[test]

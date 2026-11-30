@@ -1,0 +1,30 @@
+{
+  "name": "browser-test-runners",
+  "private": true,
+  "scripts": {
+    "karma": "karma start",
+    "ct": "playwright test -c playwright-ct.config.ts",
+    "browser": "playwright-test 'test/browser/*.test.js' --runner mocha",
+    "wtr": "wtr --puppeteer",
+    "e2e": "wdio run ./wdio.conf.js"
+  },
+  "devDependencies": {
+    "@playwright/experimental-ct-react": "^1.50.0",
+    "@wdio/allure-reporter": "^9.0.0",
+    "@wdio/cli": "^9.0.0",
+    "@wdio/local-runner": "^9.0.0",
+    "@wdio/mocha-framework": "^9.0.0",
+    "@wdio/spec-reporter": "^9.0.0",
+    "@web/test-runner": "^0.20.0",
+    "@web/test-runner-puppeteer": "^0.18.0",
+    "jasmine-core": "^5.0.0",
+    "karma": "^6.0.0",
+    "karma-chrome-launcher": "^3.0.0",
+    "karma-jasmine": "^5.0.0",
+    "msw": "^2.0.0",
+    "playwright-test": "^14.0.0",
+    "unused-dev": "^1.0.0",
+    "wdio-chromedriver-service": "^8.0.0"
+  },
+  "msw": { "workerDirectory": ["public"] }
+}

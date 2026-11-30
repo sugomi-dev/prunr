@@ -16,8 +16,8 @@ use oxc_ast::ast::{
     ExportDefaultDeclarationKind, ExportFromDeclaration, ExportNamedDeclaration, Expression,
     IdentifierReference, ImportDeclaration, ImportDeclarationSpecifier, ImportExpression,
     MethodDefinitionKind, ObjectPropertyKind, PropertyKey, StaticMemberExpression, TSAccessibility,
-    TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference, TemplateLiteral,
-    UnaryOperator, VariableDeclarator,
+    TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference, TaggedTemplateExpression,
+    TemplateLiteral, UnaryOperator, VariableDeclarator,
 };
 use oxc_ast::{AstKind, Comment};
 use oxc_parser::{ParseOptions, Parser};
@@ -104,6 +104,16 @@ pub struct Facts {
     /// The strings passed to a binding imported from a package (`new C({ plugins: ["x"] })`),
     /// as `(specifier, key, value)`: the key of the property the string is under, or empty.
     pub call_strings: Vec<(String, String, String)>,
+    /// The commands a binding imported from a package (or a global, for a tagged template) may
+    /// run, as `(specifier, local name, command)`: the text of a tagged template up to its first
+    /// expression (`` $`tsc -p .` ``), or a call's first argument, a string, with the strings of
+    /// the array after it (`execa("tsc", ["-p", "."])`). The specifier of a global is empty.
+    pub commands: Vec<(String, String, String)>,
+    /// The decorators of the exported classes that a package exports, as `(export, specifier,
+    /// imported name)`: `@customElement("x")` from `lit/decorators.js` is
+    /// `(["X"], "lit/decorators.js", "customElement")`, and `@ns.controller` with `ns` a namespace
+    /// import has the member's name. A framework may register the class by them.
+    pub decorated: Vec<(Vec<String>, String, String)>,
     /// Groups of ESM exports that are the same local binding (`export { a, a as b }`), by
     /// name; `default` is not one.
     pub duplicate_exports: Vec<Vec<String>>,
@@ -228,6 +238,12 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
         semantic: &semantic,
         source,
         markup,
+        jsx: semantic.nodes().iter().any(|node| {
+            matches!(
+                node.kind(),
+                AstKind::JSXElement(_) | AstKind::JSXFragment(_)
+            )
+        }),
         facts: Facts::default(),
         exports: BTreeMap::new(),
         reads: BTreeSet::new(),
@@ -263,6 +279,7 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
                 analyzer.package_call(&call.callee, &call.arguments);
             }
             AstKind::NewExpression(new) => analyzer.package_call(&new.callee, &new.arguments),
+            AstKind::TaggedTemplateExpression(tagged) => analyzer.tagged_template(tagged),
             AstKind::VariableDeclarator(declarator) => analyzer.declarator(declarator),
             AstKind::AssignmentExpression(assignment) => analyzer.assignment(node.id(), assignment),
             AstKind::StaticMemberExpression(member) => {
@@ -318,6 +335,9 @@ struct Analyzer<'s, 'a> {
     source: &'s str,
     /// The scripts of a markup file: their bindings are used even without a reference.
     markup: bool,
+    /// The file has JSX, which the classic runtime compiles to calls of a factory in scope: an
+    /// import named like one (`React`, `h`, `Fragment`) is used by it.
+    jsx: bool,
     facts: Facts,
     /// Every export, and whether the file uses it itself.
     exports: BTreeMap<Path, bool>,
@@ -370,6 +390,29 @@ fn strings_by_key(expression: &Expression, key: &str, found: &mut Vec<(String, S
         _ => {}
     }
 }
+
+/// The command a call's arguments give, if its first is a string: with the strings of the array
+/// after it, its arguments (`("tsc", ["-p", "."])`: `tsc -p .`).
+fn call_command(arguments: &[Argument]) -> Option<String> {
+    let Some(Expression::StringLiteral(first)) = arguments.first()?.as_expression() else {
+        return None;
+    };
+    let mut words = vec![first.value.display().to_string()];
+    if let Some(Expression::ArrayExpression(array)) =
+        arguments.get(1).and_then(|a| a.as_expression())
+    {
+        for element in array.elements.iter().filter_map(|e| e.as_expression()) {
+            match element {
+                Expression::StringLiteral(word) => words.push(word.value.display().to_string()),
+                _ => break,
+            }
+        }
+    }
+    Some(words.join(" "))
+}
+/// The names the classic JSX runtimes call: TypeScript's and Babel's default (`React`), the
+/// `h` of Preact, Stencil and Vue, and the fragment of the last ones.
+const JSX_FACTORIES: &[&str] = &["React", "h", "Fragment"];
 
 /// Methods the language or the platform calls by name: never reported.
 const CONVENTIONAL_METHODS: &[&str] = &[
@@ -870,13 +913,15 @@ impl<'a> Analyzer<'_, 'a> {
             };
             uses.insert(used);
         }
-        if !referenced && self.markup {
+        let name = self.semantic.scoping().symbol_name(symbol);
+        let factory = self.jsx && JSX_FACTORIES.contains(&name);
+        if !referenced && (self.markup || factory) {
             uses.insert(Use {
                 path: prefix.to_vec(),
                 whole: true,
             });
         }
-        referenced || self.markup
+        referenced || self.markup || factory
     }
 
     // ---- exports ----
@@ -929,8 +974,13 @@ impl<'a> Analyzer<'_, 'a> {
 
     /// `setup(exports)`, `extend(api)` where `api` is the exported value: the function can read
     /// any export.
-    /// A call of a binding imported from a package: the strings its arguments hold.
+    /// A call of a binding imported from a package, or of one of its methods
+    /// (`pino.transport({ ... })`): the strings its arguments hold.
     fn package_call(&mut self, callee: &Expression, arguments: &[Argument]) {
+        let callee = match callee {
+            Expression::StaticMemberExpression(member) => &member.object,
+            callee => callee,
+        };
         let Expression::Identifier(ident) = callee else {
             return;
         };
@@ -949,6 +999,40 @@ impl<'a> Analyzer<'_, 'a> {
                 .into_iter()
                 .map(|(key, value)| (specifier.clone(), key, value)),
         );
+        if let Some(command) = call_command(arguments) {
+            let name = ident.name.to_string();
+            self.facts.commands.push((specifier, name, command));
+        }
+    }
+
+    /// A tagged template of a binding imported from a package or of a global (`` $`tsc` ``,
+    /// `` $({ cwd })`tsc` ``): the command it may run.
+    fn tagged_template(&mut self, tagged: &TaggedTemplateExpression) {
+        let tag = match &tagged.tag {
+            Expression::CallExpression(call) => &call.callee,
+            tag => tag,
+        };
+        let Expression::Identifier(ident) = tag else {
+            return;
+        };
+        let specifier = match self.symbol_of(ident) {
+            Some(symbol) => match self.imported_from(symbol) {
+                Some(specifier) => specifier,
+                None => return,
+            },
+            None => String::new(),
+        };
+        let text = tagged
+            .quasi
+            .quasis
+            .first()
+            .and_then(|quasi| quasi.value.cooked);
+        let command = text.map(|text| text.display().to_string());
+        let command = command.unwrap_or_default().trim().to_string();
+        if !command.is_empty() {
+            let name = ident.name.to_string();
+            self.facts.commands.push((specifier, name, command));
+        }
     }
 
     /// The specifier a local binding is imported or required from.
@@ -1153,7 +1237,10 @@ impl<'a> Analyzer<'_, 'a> {
             self.exports.insert(path.clone(), true);
         }
         match semantic.symbol_declaration(symbol).kind() {
-            AstKind::Class(class) => self.export_statics(&path, class, &members),
+            AstKind::Class(class) => {
+                self.export_decorators(&path, class);
+                self.export_statics(&path, class, &members);
+            }
             AstKind::TSEnumDeclaration(enumeration) => {
                 self.export_enum_members(&path, enumeration, &members, whole)
             }
@@ -1188,6 +1275,36 @@ impl<'a> Analyzer<'_, 'a> {
                 });
             self.facts.enum_members.insert(path.clone());
             self.exports.insert(path, used);
+        }
+    }
+
+    /// The decorators of an exported class that a package exports.
+    fn export_decorators(&mut self, path: &[String], class: &Class) {
+        for decorator in &class.decorators {
+            let callee = match &decorator.expression {
+                Expression::CallExpression(call) => &call.callee,
+                expression => expression,
+            };
+            let (ident, member) = match callee {
+                Expression::Identifier(ident) => (ident, None),
+                Expression::StaticMemberExpression(member) => match &member.object {
+                    Expression::Identifier(ident) => (ident, Some(member.property.name.as_str())),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let Some(symbol) = self.symbol_of(ident) else {
+                continue;
+            };
+            let name = match (self.semantic.symbol_declaration(symbol).kind(), member) {
+                (AstKind::ImportSpecifier(specifier), None) => {
+                    specifier.imported.name().to_string()
+                }
+                (AstKind::ImportNamespaceSpecifier(_), Some(member)) => member.to_string(),
+                _ => continue,
+            };
+            let specifier = self.imported_from(symbol).expect("an import has a source");
+            self.facts.decorated.push((path.to_vec(), specifier, name));
         }
     }
 
@@ -1350,6 +1467,7 @@ impl<'a> Analyzer<'_, 'a> {
             ExportDefaultDeclarationKind::FunctionDeclaration(function) => function.id.as_ref(),
             ExportDefaultDeclarationKind::ClassDeclaration(class) => {
                 if class.id.is_none() {
+                    self.export_decorators(&path, class);
                     self.export_statics(&path, class, &BTreeSet::new());
                 }
                 class.id.as_ref()
@@ -2173,6 +2291,54 @@ mod tests {
         assert_eq!(facts.requires[1].uses, [uses(&[], true)]);
     }
 
+    #[test]
+    fn the_package_decorators_of_an_exported_class_are_recorded() {
+        let facts = facts_at(
+            "index.ts",
+            r#"import { customElement as ce, Other } from "lit/decorators.js";
+               import * as catalyst from "@github/catalyst";
+               import def from "pkg";
+               const local = (x: unknown) => x;
+               @ce("x-a") @Other @catalyst.controller @catalyst.a.b @(catalyst["c"]) @def
+               @local @missing @local.x
+               export class A {}
+               @catalyst.controller class B {}
+               export { B as C };
+               @ce("x-d") export default class {}
+               @ce("x-e") class E {}"#,
+        );
+        let decorated = |export: &str, specifier: &str, name: &str| {
+            (
+                vec![export.to_string()],
+                specifier.to_string(),
+                name.to_string(),
+            )
+        };
+        assert_eq!(
+            facts.decorated,
+            [
+                decorated("A", "lit/decorators.js", "customElement"),
+                decorated("A", "lit/decorators.js", "Other"),
+                decorated("A", "@github/catalyst", "controller"),
+                decorated("C", "@github/catalyst", "controller"),
+                decorated("default", "lit/decorators.js", "customElement"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_jsx_of_a_file_uses_the_classic_factories_it_imports() {
+        let facts = facts_at(
+            "index.tsx",
+            r#"import React from "react"; import { h, Fragment, other } from "preact";
+               export const x = <p />;"#,
+        );
+        assert!(facts.requires[0].unused.is_empty());
+        assert_eq!(facts.requires[1].unused, ["other"]);
+        let facts = facts_at("index.ts", r#"import { h } from "preact";"#);
+        assert_eq!(facts.requires[0].unused, ["h"]);
+    }
+
     // ---- ESM exports ----
 
     #[test]
@@ -2348,6 +2514,30 @@ mod tests {
     }
 
     #[test]
+    fn the_commands_a_package_or_a_global_tag_may_run_are_known() {
+        let found = facts_at(
+            "index.mjs",
+            "import { $, execa } from 'execa'; import spawn from 'nano-spawn';
+             $`tsc -p .`; $({ cwd })`node ${file} --x`; await $`  `; zx`eslint .`;
+             execa('tsx', ['a.ts', '--b', flag, 'c']); spawn('vite'); execa(command);
+             const local = (x) => x; local`not a command`; a.b`no`; spawn(`x`);",
+        );
+        let command = |specifier: &str, name: &str, command: &str| {
+            (specifier.to_string(), name.to_string(), command.to_string())
+        };
+        assert_eq!(
+            found.commands,
+            [
+                command("execa", "$", "tsc -p ."),
+                command("execa", "$", "node"),
+                command("", "zx", "eslint ."),
+                command("execa", "execa", "tsx a.ts --b"),
+                command("nano-spawn", "spawn", "vite"),
+            ]
+        );
+    }
+
+    #[test]
     fn the_strings_passed_to_a_package_are_known_by_their_key() {
         let found = facts_at(
             "index.mjs",
@@ -2355,7 +2545,8 @@ mod tests {
              new C({ plugins: { modern: ['a', 'b'] }, name: 'c' }, 'd');
              D({ x: [{ y: 'e' }] }); E({ k: 'f' }); local({ k: 'g' }); C.m({ k: 'h' });
              function local() {} const F = make(); F({ k: 'i' }); const G = require(name);
-             G({ k: 'j' }); const H = 1; H({ k: 'l' }); C({ ...o, [k]: 'm', n: x });",
+             G({ k: 'j' }); const H = 1; H({ k: 'l' }); C({ ...o, [k]: 'm', n: x });
+             F.m({ k: 'n' }); a.b.c({ k: 'o' });",
         );
         let call = |specifier: &str, key: &str, value: &str| {
             (specifier.to_string(), key.to_string(), value.to_string())
@@ -2369,6 +2560,7 @@ mod tests {
                 call("lib", "", "d"),
                 call("other", "y", "e"),
                 call("cjs", "k", "f"),
+                call("lib", "k", "h"),
             ]
         );
     }

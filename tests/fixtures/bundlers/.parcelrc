@@ -1,0 +1,5 @@
+{
+  "extends": "@company/parcel-config",
+  "transformers": { "*.svg": ["...", "@parcel/transformer-svg-react"] },
+  "reporters": ["...", "@parcel/reporter-bundle-analyzer"]
+}

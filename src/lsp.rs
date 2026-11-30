@@ -195,7 +195,7 @@ impl Server<'_> {
     /// Runs the check and publishes the diagnostics of every file, an empty list for those
     /// that no longer have any. A check that cannot run is a message in the editor.
     fn publish(&mut self) {
-        let analysis = match crate::cli::analysis(self.root, &Default::default()) {
+        let analysis = match crate::cli::analysis(self.root, &Default::default(), false) {
             Ok(analysis) => analysis,
             Err(message) => {
                 // What the last check found may be fixed already: no quick fix comes from it.

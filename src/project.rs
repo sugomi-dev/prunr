@@ -31,6 +31,8 @@ pub struct Project {
     /// Production entries the frameworks start from by convention (Next.js routes, NestJS main),
     /// and the entry of each package of the repository that is published.
     pub production_files: BTreeSet<FileId>,
+    /// The entries and `bin` commands of the published packages: what whoever installs one runs.
+    pub published_entries: BTreeSet<FileId>,
     /// How many files were parsed.
     pub parsed: usize,
     /// The entries of the pnpm catalogs no `package.json` of the repository takes.
@@ -69,15 +71,21 @@ pub struct Workspace {
     /// Its peer dependencies that `peerDependenciesMeta` marks optional: whoever installs it
     /// may not have them.
     pub optional_peers: BTreeSet<String>,
+    /// Its other peer dependencies: whoever installs it must have them.
+    pub required_peers: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
 pub struct File {
     pub facts: Facts,
+    /// The exports a framework registers by their decorator (a custom element): used.
+    pub registered: BTreeSet<Vec<String>>,
     /// Requires that point to project files.
     pub edges: Vec<Edge>,
     /// Packages the file requires.
     pub packages: BTreeSet<String>,
+    /// Those of `packages` that only imports of types bring in: gone once TypeScript compiles.
+    pub type_only_packages: BTreeSet<String>,
     /// Requires that point nowhere: dynamic ones by their source, missing files by specifier.
     pub unresolved: Vec<String>,
     /// Why the file could not be parsed, if it could not: then it has no facts.
@@ -970,8 +978,18 @@ impl Project {
             .into_par_iter()
             .map(|(path, id, facts)| {
                 let mut file = File::default();
+                // The packages imports of types bring in, and those code needs at runtime.
+                let (mut typed, mut runtime) = (BTreeSet::new(), BTreeSet::new());
+                let mut link = |file: &mut File, specifier: &str, type_only: bool| {
+                    let before = std::mem::take(&mut file.packages);
+                    let target = target_of(file, path, specifier);
+                    let found = std::mem::replace(&mut file.packages, before);
+                    if type_only { &mut typed } else { &mut runtime }.extend(found.iter().cloned());
+                    file.packages.extend(found);
+                    target
+                };
                 for require in &facts.requires {
-                    if let Some(target) = target_of(&mut file, path, &require.specifier) {
+                    if let Some(target) = link(&mut file, &require.specifier, require.type_only) {
                         file.edge_lines
                             .entry(target.clone())
                             .or_insert(facts.require_lines[&require.specifier]);
@@ -988,7 +1006,7 @@ impl Project {
                     }
                 }
                 for reexport in &facts.reexports {
-                    if let Some(target) = target_of(&mut file, path, &reexport.specifier) {
+                    if let Some(target) = link(&mut file, &reexport.specifier, reexport.type_only) {
                         file.edge_lines
                             .entry(target.clone())
                             .or_insert(facts.require_lines[&reexport.specifier]);
@@ -1019,15 +1037,46 @@ impl Project {
                         });
                     }
                 }
+                // Exported classes a framework registers by their decorator.
+                let registering = &contributions[workspace_index(&dir_names, id)].registering;
+                file.registered = facts
+                    .decorated
+                    .iter()
+                    .filter(|(_, specifier, name)| {
+                        let library = crate::resolve::package_name(specifier);
+                        registering.iter().any(|(l, d)| l == library && d == name)
+                    })
+                    .map(|(export, ..)| export.clone())
+                    .collect();
                 // Packages a library requires by the names passed to it.
                 let loaded = &contributions[workspace_index(&dir_names, id)].loaded_by_name;
                 for (specifier, key, value) in &facts.call_strings {
                     let library = crate::resolve::package_name(specifier);
-                    if loaded.iter().any(|(l, k)| l == library && k == key) {
-                        file.packages
-                            .insert(crate::resolve::package_name(value).to_string());
+                    if !loaded.iter().any(|(l, k)| l == library && k == key) {
+                        continue;
                     }
+                    // A file it loads (pino's `target: "./transport.js"`).
+                    if value.starts_with("./") || value.starts_with("../") {
+                        if let Some(target) = target_of(&mut file, path, value) {
+                            let line = facts.path_strings.iter().find(|(text, _)| text == value);
+                            file.edge_lines
+                                .entry(target.clone())
+                                .or_insert(line.map_or(0, |(_, line)| *line));
+                            file.edges.push(Edge {
+                                target,
+                                uses: vec![Use {
+                                    path: vec![],
+                                    whole: true,
+                                }],
+                                type_only: false,
+                            });
+                        }
+                        continue;
+                    }
+                    file.packages
+                        .insert(crate::resolve::package_name(value).to_string());
                 }
+                file.type_only_packages = typed.difference(&runtime).cloned().collect();
                 file.unresolved
                     .extend(facts.dynamic_requires.iter().cloned());
                 if is_declaration(path) {
@@ -1039,10 +1088,26 @@ impl Project {
             })
             .collect();
         let mut files: BTreeMap<FileId, File> = linked.into_iter().collect();
+        // The commands the code runs through a library (`` $`tsc` ``, `execa("tsc")`), by
+        // package.
+        let mut spawned: Vec<Vec<String>> = vec![Vec::new(); dirs.len()];
+        for (id, file) in &files {
+            let index = workspace_index(&dir_names, id);
+            for (specifier, name, command) in &file.facts.commands {
+                let library = crate::resolve::package_name(specifier);
+                let mut functions = contributions[index].command_functions.iter();
+                if let Some((_, _, binary)) =
+                    functions.find(|(l, function, _)| l == library && function == name)
+                {
+                    spawned[index].push(format!("{binary} {command}").trim_start().to_string());
+                }
+            }
+        }
         // The config files the tools read, by package.
         let mut configs: Vec<(usize, FileId)> = Vec::new();
         let mut workspaces = Vec::new();
         let mut production_files = BTreeSet::new();
+        let mut published_entries = BTreeSet::new();
         let mut test_files = BTreeSet::new();
         for (index, ((dir, manifest), plugins)) in
             dirs.iter().zip(&manifests).zip(contributions).enumerate()
@@ -1084,6 +1149,13 @@ impl Project {
                 .iter()
                 .map(|(name, script)| (name.starts_with("test"), script))
                 .chain(plugins.scripts.iter().map(|script| (true, script)))
+                .chain(
+                    plugins
+                        .production_scripts
+                        .iter()
+                        .map(|script| (false, script)),
+                )
+                .chain(spawned[index].iter().map(|script| (false, script)))
                 .collect();
             let script_packages = scripts
                 .iter()
@@ -1128,13 +1200,15 @@ impl Project {
                     configs.push((index, id.clone()));
                 }
             }
-            // A published package's entry is its interface to whoever installs it.
             // A published package's entries are its interface to whoever installs it, and the
             // commands in `bin` run whether it is published or not.
+            let bins = package_bins(&resolver, &root, dir, manifest, &paths);
             if !manifest.private {
-                production_files.extend(package_entries(&resolver, &root, dir, manifest, &paths));
+                let entries = package_entries(&resolver, &root, dir, manifest, &paths);
+                published_entries.extend(entries.iter().chain(&bins).cloned());
+                production_files.extend(entries);
             }
-            production_files.extend(package_bins(&resolver, &root, dir, manifest, &paths));
+            production_files.extend(bins);
             workspaces.push(Workspace {
                 dir: dir.clone(),
                 name: manifest.name.clone(),
@@ -1148,6 +1222,12 @@ impl Project {
                 peers: peers(&installed),
                 undeclared_binaries,
                 optional_peers: manifest.optional_peers.clone(),
+                required_peers: manifest
+                    .peer_dependencies
+                    .keys()
+                    .filter(|peer| !manifest.optional_peers.contains(*peer))
+                    .cloned()
+                    .collect(),
             });
         }
         // Like the setup files a config names statically, they are test code the tool loads.
@@ -1170,6 +1250,7 @@ impl Project {
             workspaces,
             test_files,
             production_files,
+            published_entries,
         })
     }
 
@@ -1739,6 +1820,25 @@ mod tests {
             project.files["index.js"].packages,
             BTreeSet::from(["chartjs-node-canvas".into(), "chartjs-plugin-a".into()])
         );
+    }
+
+    #[test]
+    fn a_file_a_library_loads_by_name_is_an_edge() {
+        let dir = project(&[
+            ("package.json", r#"{ "dependencies": { "pino": "9" } }"#),
+            (
+                "index.js",
+                "const pino = require('pino');\n\
+                 pino.transport({ targets: [{ target: './transport.js' }, { target: '../gone.js' }] });",
+            ),
+            ("transport.js", ""),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let file = &project.files["index.js"];
+        let edges: Vec<&str> = file.edges.iter().map(|edge| edge.target.as_str()).collect();
+        assert_eq!(edges, ["transport.js"]);
+        assert_eq!(file.edge_lines["transport.js"], 2);
+        assert_eq!(file.packages, BTreeSet::from(["pino".into()]));
     }
 
     #[test]

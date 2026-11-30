@@ -1,0 +1,5 @@
+{
+  "name": "flue-app",
+  "private": true,
+  "dependencies": { "@flue/runtime": "^0.1.0" }
+}

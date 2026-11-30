@@ -66,3 +66,26 @@ same total of errors and warnings as the full output. `--workspace <folder>` sti
 whole repository, because an export is only dead if no package uses it, but shows only the
 findings of that package, and only those count for the exit code. They combine with each other,
 with `--include`/`--exclude`, with `--production` and with the baseline.
+
+## Strict mode
+
+In the repository, hoisting makes everything work: a package can use what the root declares, and
+a package's `devDependencies` are installed while you develop it. Whoever installs the package
+alone has none of that. `prunr check --strict` checks each package as it is once installed on
+its own, like Knip's `--strict`:
+
+- the production code of a package needs the package itself to declare what it imports: what the
+  root declares no longer counts (`missing-dependency`);
+- what a published package ships (what its `main`, `exports` and `bin` reach) needs its
+  `dependencies` or peer dependencies: a `devDependency` is not installed with it. An import of
+  types only is fine, since TypeScript erases it, unless a published declaration file (`.d.ts`)
+  has it. Build scripts and other code the package does not ship can still use
+  `devDependencies`;
+- the root's dependencies serve only the root's own files, so one only the packages use is
+  `unused-dependency` at the root;
+- a required peer dependency (not marked optional in `peerDependenciesMeta`) that nothing uses is
+  `unused-dependency`.
+
+`--strict` implies `--production`. A package that bundles its dependencies into its build (and so
+keeps them in `devDependencies`) shows them as `missing-dependency`: list them in that package's
+`dependencies.ignore`, or leave `--strict` for the packages that do not bundle.

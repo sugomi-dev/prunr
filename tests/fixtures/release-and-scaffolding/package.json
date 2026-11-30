@@ -1,0 +1,15 @@
+{
+  "name": "release-and-scaffolding",
+  "private": true,
+  "devDependencies": {
+    "@lingui/cli": "^5.0.0",
+    "bumpp": "^10.0.0",
+    "changelogen": "^0.6.0",
+    "changelogithub": "^13.0.0",
+    "create-typescript-app": "^2.0.0",
+    "i18next-parser": "^9.0.0",
+    "kysely-codegen": "^0.18.0",
+    "plop": "^4.0.0",
+    "unused-dev": "^1.0.0"
+  }
+}

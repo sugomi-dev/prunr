@@ -62,7 +62,7 @@ impl Plugin for VitePress {
 }
 
 /// The `<script>` elements of a page, outside fenced code blocks and inline code.
-fn markdown(source: &str) -> Compiled {
+pub(super) fn markdown(source: &str) -> Compiled {
     let code =
         regex::Regex::new(r"(?ms)^(```|~~~).*?^(```|~~~)|`[^`\n]*`").expect("the pattern compiles");
     let mut text = source.as_bytes().to_vec();

@@ -1,0 +1,6 @@
+{
+  "name": "temporal-worker",
+  "private": true,
+  "scripts": { "start": "node src/worker.js" },
+  "dependencies": { "@temporalio/worker": "^1.0.0" }
+}

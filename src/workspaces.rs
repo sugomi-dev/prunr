@@ -120,7 +120,8 @@ fn yaml_packages(text: &str) -> Vec<String> {
     items
 }
 
-/// JSON with its `//` and `/* */` comments taken out (rush.json allows them).
+/// JSON with its `//` and `/* */` comments taken out (rush.json allows them), and the commas
+/// before a `}` or `]` (`wrangler.jsonc`, `tsconfig.json`).
 pub(crate) fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -157,6 +158,13 @@ pub(crate) fn without_comments(text: &str) -> String {
                     }
                     previous = c;
                 }
+            }
+            ('}' | ']', _) => {
+                let end = out.trim_end().len();
+                if out[..end].ends_with(',') {
+                    out.remove(end - 1);
+                }
+                out.push(c);
             }
             _ => out.push(c),
         }
@@ -246,6 +254,17 @@ mod tests {
         assert_eq!(
             found(("lerna.json", r#"{ "packages": ["packages/*"] }"#)),
             dirs(&["packages/a", "packages/b"])
+        );
+    }
+
+    #[test]
+    fn json_with_comments_may_end_objects_and_lists_with_a_comma() {
+        // `wrangler.jsonc`, `tsconfig.json`: JSONC allows a comma before `}` and `]`.
+        let text = "{\n  \"main\": \"src/index.ts\", // the worker\n  \"list\": [1, 2,],\n  \"s\": \",}\",\n}\n";
+        let value: Value = serde_json::from_str(&without_comments(text)).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "main": "src/index.ts", "list": [1, 2], "s": ",}" })
         );
     }
 

@@ -1,0 +1,2 @@
+#!/bin/sh
+shx echo lint

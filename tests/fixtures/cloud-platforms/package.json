@@ -1,0 +1,6 @@
+{
+  "name": "cloud-platforms",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "devDependencies": { "unused-dev": "^1.0.0" }
+}

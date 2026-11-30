@@ -1,0 +1,1 @@
+{ "fixturesDir": "cosmos", "fixtureFileSuffix": "cosmos", "plugins": ["react-cosmos-plugin-vite"] }

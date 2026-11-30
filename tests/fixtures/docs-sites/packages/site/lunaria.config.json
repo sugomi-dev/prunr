@@ -1,0 +1,5 @@
+{
+  "repository": { "name": "example/site" },
+  "files": [{ "location": "src/content/docs/**/*.mdx", "pattern": "src/content/docs/@lang/@path" }],
+  "renderer": "./lunaria/renderer.config.ts"
+}

@@ -230,6 +230,17 @@ pub fn check(
     production: &BTreeSet<FileId>,
     tests: &BTreeSet<FileId>,
 ) -> Vec<Finding> {
+    check_with(project, production, tests, false)
+}
+
+/// `check`, and with `strict` each package of the repository is held to what it has once
+/// installed alone: its own `dependencies` and peers ([`dependencies`]).
+pub fn check_with(
+    project: &Project,
+    production: &BTreeSet<FileId>,
+    tests: &BTreeSet<FileId>,
+    strict: bool,
+) -> Vec<Finding> {
     let live = reachable(project, production);
     let tested = reachable(project, tests);
     let all: BTreeSet<FileId> = live.union(&tested).cloned().collect();
@@ -243,7 +254,7 @@ pub fn check(
         }
     }
     unused_exports(project, production, &live, &tested, &mut findings);
-    dependencies(project, &live, &tested, &mut findings);
+    dependencies(project, &live, &tested, strict, &mut findings);
     for id in &live {
         let workspace = &project.workspaces[project.workspace_of(id)];
         let file = &project.files[id];
@@ -379,10 +390,10 @@ pub fn in_production(
         Finding::MissingBinary { .. } | Finding::UnusedCatalogEntry { .. } => false,
         Finding::UnusedDependency { package, workspace } => {
             let dir = workspace.as_deref().unwrap_or_default();
-            project
-                .workspaces
-                .iter()
-                .any(|w| w.dir == dir && w.dependencies.contains(package))
+            project.workspaces.iter().any(|w| {
+                w.dir == dir
+                    && (w.dependencies.contains(package) || w.required_peers.contains(package))
+            })
         }
     }
 }
@@ -535,7 +546,8 @@ fn unused_exports(
             .collect();
         for export in &facts.exports {
             let internal = export.used_internally && !project.report_used_in_file;
-            let alive = entry || internal || used_by(&live_uses, &export.path);
+            let registered = file.registered.contains(&export.path);
+            let alive = entry || internal || registered || used_by(&live_uses, &export.path);
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);
@@ -634,12 +646,23 @@ pub(crate) fn covers(used: &Use, export: &[String], default_export: bool) -> boo
 /// repository's: what it declares is available to every package, and every file, script and
 /// tool counts as using it, unless the package that uses it declares it too. Any other package
 /// only counts its own.
+/// The dependency findings. With `strict`, each package is checked as it is once installed
+/// alone: its production code has what the package declares, not what the root does, and what a
+/// published package ships has only its `dependencies` and peers, not its `devDependencies` (an
+/// import of types only is gone once compiled, unless a published declaration file has it); the
+/// root's dependencies serve only the root; and a required peer nothing uses is unused.
 fn dependencies(
     project: &Project,
     live: &BTreeSet<FileId>,
     tested: &BTreeSet<FileId>,
+    strict: bool,
     findings: &mut Vec<Finding>,
 ) {
+    // What the published packages ship: what whoever installs one runs.
+    let shipped = match strict {
+        true => reachable(project, &project.published_entries),
+        false => BTreeSet::new(),
+    };
     let typescript = project
         .files
         .keys()
@@ -657,25 +680,47 @@ fn dependencies(
         // The root of a monorepo is not published, and package managers link the packages of
         // the repository into it: its files can import them without declaring them.
         let at_root = workspace.dir.is_empty();
-        let declared = |package: &String| {
+        let linked = |package: &String| {
             workspace.name.as_ref() == Some(package)
                 || (at_root
                     && project.workspaces[1..]
                         .iter()
                         .any(|other| other.name.as_ref() == Some(package)))
+        };
+        // What the file's own package declares, without what the root does for all.
+        let own = |package: &String| {
+            linked(package)
                 || workspace.declared_packages.contains(package)
-                || root.declared_packages.contains(package)
                 || project.nested_declared.iter().any(|(dir, declared)| {
                     id.strip_prefix(dir.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))
                         && declared.contains(package)
                 })
         };
-        for package in &project.files[id].packages {
-            if !declared(package)
-                && !declared(&types_of(package))
-                && !project.vendored.contains(package)
-            {
+        let declared = |package: &String| own(package) || root.declared_packages.contains(package);
+        // What a published package has once installed: its own `dependencies` and peers.
+        let installed = |package: &String| {
+            linked(package)
+                || workspace.dependencies.contains(package)
+                || workspace.required_peers.contains(package)
+                || workspace.optional_peers.contains(package)
+                || (workspace.declared_packages.contains(package)
+                    && !workspace.dev_dependencies.contains(package))
+        };
+        let file = &project.files[id];
+        let declaration = [".d.ts", ".d.cts", ".d.mts"]
+            .iter()
+            .any(|suffix| id.ends_with(suffix));
+        for package in &file.packages {
+            let runtime = declaration || !file.type_only_packages.contains(package);
+            let missing = if !strict || !live.contains(id) {
+                !declared(package) && !declared(&types_of(package))
+            } else if runtime && shipped.contains(id) {
+                !installed(package)
+            } else {
+                !own(package) && !own(&types_of(package))
+            };
+            if missing && !project.vendored.contains(package) {
                 findings.push(Finding::MissingDependency {
                     file: id.clone(),
                     package: package.clone(),
@@ -684,7 +729,9 @@ fn dependencies(
         }
     }
     for (index, workspace) in project.workspaces.iter().enumerate() {
-        let scope: Vec<&crate::project::Workspace> = if index == 0 {
+        // Strict, the root serves only itself, as any other package.
+        let whole = index == 0 && !strict;
+        let scope: Vec<&crate::project::Workspace> = if whole {
             project.workspaces.iter().collect()
         } else {
             vec![workspace]
@@ -705,7 +752,7 @@ fn dependencies(
             let required = |files: &BTreeSet<FileId>| -> BTreeSet<&String> {
                 files
                     .iter()
-                    .filter(|id| index == 0 || project.workspace_of(id) == index)
+                    .filter(|id| whole || project.workspace_of(id) == index)
                     .flat_map(|id| {
                         let member = project.workspace_of(id);
                         project.files[id]
@@ -718,7 +765,7 @@ fn dependencies(
             let mut used = [required(live), required(tested), BTreeSet::new()];
             // The scope of the root is every package, in order; another package's is itself.
             for (at, member) in scope.iter().enumerate() {
-                let at = if index == 0 { at } else { index };
+                let at = if whole { at } else { index };
                 let packages = [
                     &member.production_packages,
                     &member.test_packages,
@@ -757,7 +804,17 @@ fn dependencies(
                 workspace: at.clone(),
             });
         }
-        for package in workspace.dependencies.union(&workspace.dev_dependencies) {
+        let peers = workspace
+            .required_peers
+            .iter()
+            .filter(|_| strict)
+            .filter(|peer| !workspace.dev_dependencies.contains(*peer));
+        let declared: BTreeSet<&String> = workspace
+            .dependencies
+            .union(&workspace.dev_dependencies)
+            .chain(peers)
+            .collect();
+        for package in declared {
             if !used(package) && !types_used(package) {
                 findings.push(Finding::UnusedDependency {
                     package: package.clone(),

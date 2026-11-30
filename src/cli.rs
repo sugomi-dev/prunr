@@ -6,13 +6,13 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::baseline;
-use crate::checks::{Finding, check};
+use crate::checks::{Finding, check_with};
 use crate::config::Config;
 use crate::project::{FileId, Project};
 use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
-     | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] \
+     | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] \
      [--include <kinds>] [--exclude <kinds>] \
      | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
@@ -76,6 +76,8 @@ struct CheckOptions<'a> {
     kinds: Kinds<'a>,
     /// Only report what goes to production (`--production`).
     production: bool,
+    /// Hold each package to its own dependencies, in production (`--strict`).
+    strict: bool,
     /// Only report findings that this git commit does not have.
     since: Option<&'a str>,
     /// Only report the findings of the package of the repository in this directory.
@@ -88,6 +90,7 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
         format: Format::Human,
         kinds: Kinds::default(),
         production: false,
+        strict: false,
         since: None,
         workspace: None,
     };
@@ -105,6 +108,11 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
                 continue;
             }
             "--production" => {
+                options.production = true;
+                continue;
+            }
+            "--strict" => {
+                options.strict = true;
                 options.production = true;
                 continue;
             }
@@ -234,10 +242,10 @@ pub(crate) struct Analysis {
     pub known: Vec<Finding>,
 }
 
-pub(crate) fn analysis(root: &Path, kinds: &Kinds) -> Result<Analysis, String> {
+pub(crate) fn analysis(root: &Path, kinds: &Kinds, strict: bool) -> Result<Analysis, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, production, tests) = graph(root, &config)?;
-    let mut findings = check(&project, &production, &tests);
+    let mut findings = check_with(&project, &production, &tests, strict);
     let mut known = match &config.baseline {
         Some(path) => baseline::read(&root.join(path))?,
         None => Vec::new(),
@@ -266,7 +274,7 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         mut findings,
         mut known,
         ..
-    } = analysis(root, &options.kinds)?;
+    } = analysis(root, &options.kinds, options.strict)?;
     if options.production {
         let keep = crate::checks::in_production(&project, &production);
         findings.retain(&keep);
@@ -285,7 +293,7 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
     }
     let mut diff = baseline::diff(findings, &known);
     if let Some(base) = options.since {
-        let before = findings_at(root, base, &config)?;
+        let before = findings_at(root, base, &config, options.strict)?;
         diff.fresh.retain(|finding| !before.contains(finding));
     }
     let (fresh, stale, rules) = (&diff.fresh, &diff.stale, &config.rules);
@@ -325,7 +333,7 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
     let mut fixed_any = false;
     let mut broken = BTreeSet::new();
     for _ in 0..FIX_ROUNDS {
-        let (project, mut findings) = analyze(root, &config)?;
+        let (project, mut findings) = analyze(root, &config, false)?;
         findings.retain(reported(
             &config,
             kinds,
@@ -373,7 +381,7 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
     if fixed_any {
         let _ = writeln!(out);
     }
-    let (project, mut findings) = analyze(root, &config)?;
+    let (project, mut findings) = analyze(root, &config, false)?;
     let keep = reported(&config, kinds, project.matching(&config.ignored_files())?);
     findings.retain(&keep);
     let diff = baseline::diff(
@@ -403,7 +411,7 @@ fn changed(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
 
 fn baseline_command(root: &Path, out: &mut impl Write) -> Result<u8, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
-    let (project, mut findings) = analyze(root, &config)?;
+    let (project, mut findings) = analyze(root, &config, false)?;
     let kinds = Kinds::default();
     findings.retain(reported(
         &config,
@@ -454,17 +462,22 @@ fn graph(
     Ok((project, production, tests))
 }
 
-/// The project at `root` and its findings under `config`.
-fn analyze(root: &Path, config: &Config) -> Result<(Project, Vec<Finding>), String> {
+/// The project at `root` and its findings under `config`, `strict` or not.
+fn analyze(root: &Path, config: &Config, strict: bool) -> Result<(Project, Vec<Finding>), String> {
     let (project, production, tests) = graph(root, config)?;
-    let findings = check(&project, &production, &tests);
+    let findings = check_with(&project, &production, &tests, strict);
     Ok((project, findings))
 }
 
 /// The findings the project at `root` had at the git commit `base`, under the same `config`.
 /// The commit is checked out in a temporary worktree, which shares the project's
 /// `node_modules`. A project that did not exist then had no findings.
-fn findings_at(root: &Path, base: &str, config: &Config) -> Result<Vec<Finding>, String> {
+fn findings_at(
+    root: &Path,
+    base: &str,
+    config: &Config,
+    strict: bool,
+) -> Result<Vec<Finding>, String> {
     let toplevel = git(root, &["rev-parse", "--show-toplevel"])
         .map_err(|e| format!("--since needs a git repository: {e}"))?;
     let toplevel = crate::resolve::canonical(Path::new(toplevel.trim()));
@@ -488,7 +501,7 @@ fn findings_at(root: &Path, base: &str, config: &Config) -> Result<Vec<Finding>,
     #[cfg(not(unix))]
     let _ = modules;
     let findings = if project.is_dir() {
-        analyze(&project, config).map(|(_, findings)| findings)
+        analyze(&project, config, strict).map(|(_, findings)| findings)
     } else {
         Ok(Vec::new())
     };

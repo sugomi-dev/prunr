@@ -1,0 +1,6 @@
+{
+  "name": "env",
+  "private": true,
+  "scripts": { "start": "varlock run -- node src/server.js" },
+  "dependencies": { "@varlock/1password-plugin": "^0.1.0", "varlock": "^0.1.0" }
+}

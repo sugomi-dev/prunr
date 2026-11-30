@@ -12,43 +12,110 @@ use serde_json::Value;
 
 mod angular;
 mod astro;
+mod aws_cdk;
+mod buf;
+mod bun;
+mod capacitor;
 mod chartjs_node_canvas;
+mod ci;
+mod commitizen;
 mod compile;
+mod content_mapper;
+mod convex;
+mod cucumber;
+mod custom_elements;
 mod docusaurus;
 mod drizzle;
 mod electron;
 mod eleventy;
+mod ember;
+mod esbuild;
+mod eve;
+mod execa;
 mod expo;
+mod filesystem_routing;
+mod firebase;
+mod fumadocs;
 mod gatsby;
 mod graphql_codegen;
+mod hooks;
+mod jasmine;
 mod jest;
+mod karma;
 mod knex;
+mod maestro;
+mod marko;
+mod mcp;
 mod mdx;
+mod metro;
+mod mikro_orm;
+mod mise;
 mod mocha;
+mod moon;
+mod msw;
 mod nest;
+mod netlify;
 mod next;
+mod nitro;
 mod nodemon;
 mod nuxt;
+mod nuxt_i18n;
 mod nx;
+mod nyc;
+mod oclif;
+mod openclaw;
+mod package_managers;
+mod payload;
+mod pino;
 mod playwright;
+mod playwright_ct;
 mod pm2;
 mod postcss;
+mod preconstruct;
+mod quasar;
+mod qwik;
+mod railway;
+mod raycast;
 mod react;
+mod react_cosmos;
+mod react_email;
+mod react_native;
 mod react_router;
+mod relay;
+mod remotion;
+mod rspress;
+mod rstest;
 mod runners;
 mod sentry;
 mod sequelize;
 mod serverless;
+mod size_limit;
+mod sst;
 mod static_config;
+mod stencil;
 mod svelte;
+mod svelte_package;
 mod sveltekit;
+mod swc;
+mod tanstack_router;
+mod taskfile;
 mod tools;
+mod trigger_dev;
 mod typeorm;
 mod typescript;
+mod unbuild;
+mod unocss;
+mod unplugin;
+mod varlock;
+mod vike;
 mod vite;
+mod vite_plugins;
 mod vitepress;
 mod vitest;
 mod vue;
+mod webdriver_io;
+mod wxt;
+mod yaml;
 
 pub use compile::{Compiled, Compiler};
 pub use static_config::static_config;
@@ -123,6 +190,38 @@ impl Context<'_> {
             .collect()
     }
 
+    /// The commands the scripts run through `binary` and one of its `subcommands`
+    /// (`sst shell -- node x.js`, `firebase emulators:exec "npm test"`): the words after the
+    /// subcommand, its flags and `--`. A flag takes the next word as its value unless it is one
+    /// of `booleans` or has an `=`.
+    fn wrapped(&self, binary: &str, subcommands: &[&str], booleans: &[&str]) -> Vec<Vec<String>> {
+        self.arguments(binary)
+            .into_iter()
+            .filter_map(|arguments| {
+                let (subcommand, mut rest) = arguments.split_first()?;
+                if !subcommands.contains(&subcommand.as_str()) {
+                    return None;
+                }
+                while let Some((word, after)) = rest.split_first() {
+                    if word == "--" {
+                        rest = after;
+                        break;
+                    }
+                    let Some(flag) = word.strip_prefix('-') else {
+                        break;
+                    };
+                    let boolean =
+                        word.contains('=') || booleans.contains(&flag.trim_start_matches('-'));
+                    rest = match boolean {
+                        true => after,
+                        false => after.get(1..).unwrap_or_default(),
+                    };
+                }
+                (!rest.is_empty()).then(|| rest.to_vec())
+            })
+            .collect()
+    }
+
     /// The configuration files the scripts pass to `runner` with `--config`.
     fn configs_passed_to(&self, runner: &str) -> Vec<String> {
         let words = self.runner_words(runner);
@@ -160,6 +259,9 @@ pub struct Contribution {
     /// Commands the tools run (Playwright's web servers), read like the `scripts` of
     /// `package.json` that run test code.
     pub scripts: Vec<String>,
+    /// Commands the tools run in production (the content mapper TypeScript starts), read like
+    /// the `scripts` of `package.json` that run production code.
+    pub production_scripts: Vec<String>,
     /// Names a tool resolves itself (Jest's `moduleNameMapper` and `__mocks__`, Vite's
     /// `resolve.alias`), tried before a specifier is resolved as Node.js would.
     pub aliases: Vec<Alias>,
@@ -171,6 +273,15 @@ pub struct Contribution {
     /// that the strings under `key`, in a call of what the library exports, are packages it
     /// loads (`new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-x"] } })`).
     pub loaded_by_name: Vec<(String, String)>,
+    /// Functions of libraries that run the command the code gives them, as
+    /// `(library, function, binary)`: a call or a tagged template of `function` imported from
+    /// `library` (or a global, when `library` is empty) runs its command (`` $`tsc` ``,
+    /// `execa("tsx", ["x.ts"])`), after `binary` when there is one (`execaNode("x.js")` runs
+    /// `node x.js`). The commands are read like the scripts of `package.json`.
+    pub command_functions: Vec<(String, String, String)>,
+    /// Decorators that register the exported class they decorate with a framework, which uses
+    /// it without an import: `(library, decorator)` (`("lit", "customElement")`).
+    pub registering: Vec<(String, String)>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -301,6 +412,148 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TURBO,
     &tools::LERNA,
     &tools::RELEASE_IT,
+    // build tools, bundlers and code generators
+    &esbuild::Esbuild,
+    &tools::PARCEL,
+    &tools::ROLLDOWN,
+    &tools::RSLIB,
+    &tools::TSDOWN,
+    &unbuild::Unbuild,
+    &preconstruct::Preconstruct,
+    &swc::Swc,
+    &tools::SVGO,
+    &tools::SVGR,
+    &tools::PURGECSS,
+    &tools::PANDA,
+    &unocss::UnoCss,
+    &tools::BUMPP,
+    &tools::CHANGELOGEN,
+    &tools::CHANGELOGITHUB,
+    &tools::PLOP,
+    &tools::CREATE_TYPESCRIPT_APP,
+    &content_mapper::ContentMapper,
+    &vite::VitePlus,
+    &buf::Buf,
+    &tools::OPENAPI_TS,
+    &tools::ORVAL,
+    &tools::KYSELY_CODEGEN,
+    &relay::Relay,
+    &tools::I18NEXT_PARSER,
+    &tools::LINGUI,
+    // React, mobile, Astro and documentation sites
+    &tanstack_router::TanStackRouter,
+    &filesystem_routing::FilesystemRouting,
+    &react_email::ReactEmail,
+    &remotion::Remotion,
+    &react_native::ReactNative,
+    &metro::Metro,
+    &electron::ElectronForge,
+    &rspress::Rspress,
+    &fumadocs::Fumadocs,
+    &tools::EXPRESSIVE_CODE,
+    &tools::LUNARIA,
+    &cucumber::Cucumber,
+    &jasmine::Jasmine,
+    &karma::Karma,
+    &nyc::Nyc,
+    &playwright_ct::PlaywrightCt,
+    &webdriver_io::WebdriverIo,
+    &maestro::Maestro,
+    &msw::Msw,
+    &rstest::Rstest,
+    &react_cosmos::ReactCosmos,
+    &size_limit::SizeLimit,
+    &commitizen::Commitizen,
+    &tools::EVALITE,
+    &tools::WEB_TEST_RUNNER,
+    &tools::LOST_PIXEL,
+    &tools::LADLE,
+    &tools::DANGER,
+    &tools::DEPENDENCY_CRUISER,
+    &tools::CSPELL,
+    &tools::MARKDOWNLINT,
+    &tools::MARKDOWNLINT_CLI2,
+    &tools::MDXLINT,
+    &tools::REMARK,
+    &tools::TEXTLINT,
+    &tools::STYLELINT,
+    &tools::LINTHTML,
+    &tools::EMBER_TEMPLATE_LINT,
+    &tools::LOCKFILE_LINT,
+    &tools::NPM_PACKAGE_JSON_LINT,
+    &tools::SYNCPACK,
+    &tools::XO,
+    &tools::RSLINT,
+    &tools::OXFMT,
+    // scripts, runners and hooks
+    &bun::Bun,
+    &tools::NODE_MODULES_INSPECTOR,
+    &tools::WIREIT,
+    &moon::Moon,
+    &taskfile::Taskfile,
+    &mise::Mise,
+    &package_managers::Pnpm,
+    &package_managers::Yarn,
+    &ci::GithubActions,
+    &ci::Travis,
+    &railway::Railway,
+    &hooks::PreCommit,
+    &hooks::GitHooks,
+    &tools::SIMPLE_GIT_HOOKS,
+    &tools::YORKIE,
+    &tools::NANO_STAGED,
+    &execa::Execa,
+    &execa::NanoSpawn,
+    &execa::Zx,
+    &aws_cdk::AwsCdk,
+    &sst::Sst,
+    &firebase::Firebase,
+    &netlify::Netlify,
+    &tools::VERCEL,
+    &convex::Convex,
+    &tools::HARDHAT,
+    &mikro_orm::MikroOrm,
+    &oclif::Oclif,
+    &serverless::Osls,
+    &payload::Payload,
+    &tools::SANITY,
+    &tools::MASTRA,
+    &mcp::Mcp,
+    &eve::Eve,
+    &tools::FLUE,
+    &openclaw::OpenClaw,
+    &pino::Pino,
+    &tools::TEMPORAL,
+    &trigger_dev::TriggerDev,
+    &raycast::Raycast,
+    &tools::TAURI,
+    &capacitor::Capacitor,
+    &varlock::Varlock,
+    // Vite and Vue ecosystem and web frameworks
+    &vite_plugins::Pages,
+    &vite_plugins::Layouts,
+    &vite_plugins::Pwa,
+    &vite_plugins::Laravel,
+    &vite_plugins::Icons,
+    &tools::VITE_PWA_ASSETS_GENERATOR,
+    &unplugin::VueComponents,
+    &unplugin::AutoImport,
+    &unplugin::VueRouter,
+    &unplugin::VueMarkdown,
+    &vite_plugins::Solid,
+    &quasar::Quasar,
+    &qwik::Qwik,
+    &vike::Vike,
+    &nitro::Nitro,
+    &wxt::Wxt,
+    &nuxt_i18n::NuxtI18n,
+    &custom_elements::LIT,
+    &custom_elements::FAST,
+    &custom_elements::CATALYST,
+    &stencil::Stencil,
+    &ember::Ember,
+    &marko::Marko,
+    &svelte_package::SveltePackage,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -417,6 +670,29 @@ impl Contribution {
         Some(config.unwrap_or_default())
     }
 
+    /// A module a tool loads (relative to `root`), which can be hidden (`.pnpmfile.cjs`,
+    /// `.githooks/pre-push/check.js`) and so not one of the project's files: recorded as a file
+    /// the tool loads, and what it requires is used too.
+    fn module(&mut self, root: &Path, name: &str) {
+        let Ok(source) = std::fs::read_to_string(root.join(name)) else {
+            return;
+        };
+        self.files.push(format!("./{name}"));
+        let requires = crate::facts::analyze(&source, Path::new(name))
+            .map(|facts| facts.requires)
+            .unwrap_or_default();
+        let folder = Path::new(name).parent().unwrap_or(Path::new(""));
+        for require in requires {
+            let specifier = require.specifier;
+            if specifier.starts_with('.') {
+                self.files
+                    .push(format!("./{}", normalize(&folder.join(&specifier))));
+            } else if !nodejs_built_in_modules::is_nodejs_builtin_module(&specifier) {
+                self.reference(&specifier);
+            }
+        }
+    }
+
     /// The first configuration file named `<stem>.<extension>` at `root`, read as [`Self::read`]
     /// does.
     fn config_file(&mut self, root: &Path, stems: &[&str]) -> Option<Value> {
@@ -477,6 +753,20 @@ impl Contribution {
                 self.tests.push(folder);
             }
         }
+    }
+
+    /// The production entries among the arguments a script passes to a bundler (`esbuild
+    /// src/app.ts --bundle`): the words that are files or globs, not its flags or their values.
+    fn entry_arguments(&mut self, root: &Path, arguments: &[String]) {
+        let entries = arguments
+            .iter()
+            .filter(|argument| !argument.starts_with('-'))
+            .map(|argument| argument.trim_start_matches("./"))
+            .filter_map(|path| match root.join(path).is_file() {
+                true => Some(globset::escape(path)),
+                false => path.contains(['*', '?', '{']).then(|| path.to_string()),
+            });
+        self.production.extend(entries);
     }
 
     /// An alias for a name and the names under it.
@@ -635,7 +925,148 @@ mod tests {
                 "lefthook",
                 "turbo",
                 "lerna",
-                "release-it"
+                "release-it",
+                // build tools, bundlers and code generators
+                "esbuild",
+                "parcel",
+                "rolldown",
+                "@rslib/core",
+                "tsdown",
+                "unbuild",
+                "@preconstruct/cli",
+                "@swc/core",
+                "svgo",
+                "@svgr/cli",
+                "purgecss",
+                "@pandacss/dev",
+                "unocss",
+                "bumpp",
+                "changelogen",
+                "changelogithub",
+                "plop",
+                "create-typescript-app",
+                "typescript-content-mapper",
+                "vite-plus",
+                "@bufbuild/buf",
+                "@hey-api/openapi-ts",
+                "orval",
+                "kysely-codegen",
+                "relay-compiler",
+                "i18next-parser",
+                "@lingui/cli",
+                "@tanstack/react-router",
+                "filesystem-routing",
+                "react-email",
+                "remotion",
+                "react-native",
+                "metro",
+                "@electron-forge/cli",
+                "@rspress/core",
+                "fumadocs-mdx",
+                "astro-expressive-code",
+                "@lunariajs/core",
+                "@cucumber/cucumber",
+                "jasmine",
+                "karma",
+                "nyc",
+                "playwright-ct",
+                "@wdio/cli",
+                "maestro",
+                "msw",
+                "@rstest/core",
+                "react-cosmos",
+                "size-limit",
+                "commitizen",
+                "evalite",
+                "@web/test-runner",
+                "lost-pixel",
+                "@ladle/react",
+                "danger",
+                "dependency-cruiser",
+                "cspell",
+                "markdownlint-cli",
+                "markdownlint-cli2",
+                "mdxlint",
+                "remark-cli",
+                "textlint",
+                "stylelint",
+                "@linthtml/linthtml",
+                "ember-template-lint",
+                "lockfile-lint",
+                "npm-package-json-lint",
+                "syncpack",
+                "xo",
+                "@rslint/core",
+                "oxfmt",
+                // scripts, runners and hooks
+                "bun",
+                "node-modules-inspector",
+                "wireit",
+                "@moonrepo/cli",
+                "taskfile",
+                "mise",
+                "pnpm",
+                "yarn",
+                "github-actions",
+                "travis",
+                "railway",
+                "pre-commit",
+                "git-hooks",
+                "simple-git-hooks",
+                "yorkie",
+                "nano-staged",
+                "execa",
+                "nano-spawn",
+                "zx",
+                "aws-cdk",
+                "sst",
+                "firebase-tools",
+                "netlify-cli",
+                "@vercel/config",
+                "convex",
+                "hardhat",
+                "@mikro-orm/core",
+                "oclif",
+                "osls",
+                "payload",
+                "sanity",
+                "mastra",
+                "mcp",
+                "eve",
+                "@flue/runtime",
+                "openclaw",
+                "pino",
+                "@temporalio/worker",
+                "@trigger.dev/sdk",
+                "@raycast/api",
+                "@tauri-apps/cli",
+                "@capacitor/core",
+                "varlock",
+                // Vite and Vue ecosystem and web frameworks
+                "vite-plugin-pages",
+                "vite-plugin-vue-layouts-next",
+                "vite-plugin-pwa",
+                "laravel-vite-plugin",
+                "unplugin-icons",
+                "@vite-pwa/assets-generator",
+                "unplugin-vue-components",
+                "unplugin-auto-import",
+                "unplugin-vue-router",
+                "unplugin-vue-markdown",
+                "@solidjs/vite-plugin",
+                "@quasar/app-vite",
+                "@builder.io/qwik",
+                "vike",
+                "nitropack",
+                "wxt",
+                "@nuxtjs/i18n",
+                "lit",
+                "@microsoft/fast-element",
+                "@github/catalyst",
+                "@stencil/core",
+                "ember-cli",
+                "marko",
+                "@sveltejs/package",
             ]
         );
     }
@@ -683,7 +1114,7 @@ mod tests {
     fn without_a_known_package_no_plugin_contributes() {
         let dir = project(&[("jest.config.js", "module.exports = {};")]);
         assert_eq!(
-            setup(dir.path(), &declared(&["jasmine"]), &json!({})),
+            setup(dir.path(), &declared(&["left-pad"]), &json!({})),
             Contribution::default()
         );
     }

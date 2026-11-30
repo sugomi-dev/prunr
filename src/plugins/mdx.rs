@@ -16,6 +16,9 @@ const COMPILERS: &[&str] = &[
     "@mdx-js/esbuild",
     "@next/mdx",
     "@astrojs/mdx",
+    "fumadocs-mdx",
+    "@rspress/core",
+    "rspress",
 ];
 
 impl Plugin for Mdx {
@@ -36,7 +39,7 @@ impl Plugin for Mdx {
     }
 }
 
-fn compile(source: &str) -> Compiled {
+pub(super) fn compile(source: &str) -> Compiled {
     let mut ranges = Vec::new();
     let mut fence = false;
     let mut block: Option<usize> = None;

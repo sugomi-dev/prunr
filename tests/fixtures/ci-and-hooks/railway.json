@@ -1,0 +1,4 @@
+{
+  "build": { "buildCommand": "node scripts/railway-build.js" },
+  "deploy": { "startCommand": "node src/server.js", "preDeployCommand": ["rimraf tmp"] }
+}

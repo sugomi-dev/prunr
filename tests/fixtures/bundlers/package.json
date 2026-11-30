@@ -1,0 +1,27 @@
+{
+  "name": "bundlers",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --outfile=dist/cli.js",
+    "build:lib": "tsdown --format esm src/tsdown-arg.ts"
+  },
+  "preconstruct": { "entrypoints": ["preconstruct.ts"] },
+  "dependencies": {
+    "@swc/helpers": "^0.5.0"
+  },
+  "devDependencies": {
+    "@company/parcel-config": "^1.0.0",
+    "@parcel/reporter-bundle-analyzer": "^2.0.0",
+    "@parcel/transformer-svg-react": "^2.0.0",
+    "@preconstruct/cli": "^2.0.0",
+    "@rslib/core": "^0.10.0",
+    "@swc/core": "^1.0.0",
+    "@swc/plugin-styled-components": "^7.0.0",
+    "esbuild": "^0.25.0",
+    "parcel": "^2.0.0",
+    "rolldown": "^1.0.0",
+    "tsdown": "^0.12.0",
+    "unbuild": "^3.0.0",
+    "unused-dev": "^1.0.0"
+  }
+}

@@ -46,7 +46,7 @@ impl Plugin for Playwright {
 }
 
 /// What one Playwright configuration, at `base`, adds.
-fn configure(config: &Value, base: &Path, contribution: &mut Contribution) {
+pub(super) fn configure(config: &Value, base: &Path, contribution: &mut Contribution) {
     let projects = match &config["projects"] {
         Value::Array(projects) => projects.iter().collect(),
         _ => Vec::new(),

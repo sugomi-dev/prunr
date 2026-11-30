@@ -1,0 +1,5 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/app.ts",
+  "plugin": ["cdk-plugin-assume-role"],
+  "context": { "@aws-cdk/core:newStyleStackSynthesis": true }
+}

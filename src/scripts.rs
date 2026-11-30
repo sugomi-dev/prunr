@@ -55,13 +55,9 @@ pub fn binaries(script: &str) -> Vec<String> {
                 }
             }
             found.push(first.to_string());
-            match first {
-                "cross-env" => words = rest,
-                "dotenv" => match rest.iter().position(|word| *word == "--") {
-                    Some(end) => words = &rest[end + 1..],
-                    None => break,
-                },
-                _ => break,
+            match wrapped(first, rest) {
+                Some(inner) => words = inner,
+                None => break,
             }
         }
     }
@@ -173,6 +169,11 @@ const FILE_RUNNERS: &[&str] = &[
     "jiti",
     "esno",
     "bun",
+    "ts-node-cwd",
+    "ts-node-script",
+    "ts-node-transpile-only",
+    "oxnode",
+    "zx",
 ];
 /// Flags of those runners that take the next word as their value.
 const VALUE_FLAGS: &[&str] = &[
@@ -191,8 +192,74 @@ const NODEMON_VALUE_FLAGS: &[&str] = &[
 ];
 /// Flags after which there is no file: the code comes in the command line.
 const EVAL: &[&str] = &["-e", "--eval", "-p", "--print"];
-/// Wrappers that run the rest of the command: `cross-env A=1 node x`, `dotenv -- node x`.
-const WRAPPERS: &[&str] = &["cross-env", "cross-env-shell", "env"];
+/// Wrappers that run the command after their options (`cross-env A=1 node x`,
+/// `dotenv -e .env -- node x`, `env-cmd -f .env node x`, `retry -n 3 -- node x`), each with
+/// its options that take a value.
+const WRAPPERS: &[(&str, &[&str])] = &[
+    ("cross-env", &[]),
+    ("cross-env-shell", &[]),
+    ("env", &["-u", "--unset", "-C", "--chdir"]),
+    ("dotenv", &["-e", "-v", "-p", "-c"]),
+    (
+        "env-cmd",
+        &["-e", "--environments", "-f", "--file", "-r", "--rc-file"],
+    ),
+    (
+        "retry",
+        &[
+            "-n",
+            "--retries",
+            "-t",
+            "--min-timeout",
+            "--max-timeout",
+            "-f",
+            "--factor",
+        ],
+    ),
+];
+
+/// The command a wrapper runs: what follows its options, or its `--`. `None` when `first` is
+/// not a wrapper.
+fn wrapped<'w, 's>(first: &str, rest: &'w [&'s str]) -> Option<&'w [&'s str]> {
+    let (_, values) = WRAPPERS.iter().find(|(name, _)| *name == first)?;
+    let mut index = 0;
+    while let Some(&word) = rest.get(index) {
+        if !word.starts_with('-') {
+            break;
+        }
+        index += if values.contains(&word) { 2 } else { 1 };
+        if word == "--" {
+            break;
+        }
+    }
+    Some(rest.get(index..).unwrap_or_default())
+}
+
+/// Binaries that run each of their arguments that is a whole command, with spaces:
+/// `start-server-and-test 'node server.js' 3000 'jest'`, `env-cmd --use-shell "a && b"`,
+/// `glob -c "node x.js" "*.json"`.
+const SPAWNERS: &[&str] = &[
+    "start-server-and-test",
+    "server-test",
+    "start-test",
+    "env-cmd",
+    "glob",
+];
+
+/// The commands the arguments of a spawner in `words` are.
+fn spawned(words: &[String]) -> Vec<String> {
+    let Some(at) = words
+        .iter()
+        .position(|word| SPAWNERS.contains(&word.as_str()))
+    else {
+        return Vec::new();
+    };
+    words[at + 1..]
+        .iter()
+        .filter(|word| word.contains(char::is_whitespace))
+        .cloned()
+        .collect()
+}
 
 /// The file one command runs, through package managers, runners and wrappers.
 fn file_run(words: &[&str]) -> Option<Run> {
@@ -201,13 +268,12 @@ fn file_run(words: &[&str]) -> Option<Run> {
     loop {
         words = skip(words, is_assignment);
         let (&first, rest) = words.split_first()?;
-        if RUNNERS.contains(&first) || WRAPPERS.contains(&first) {
+        if RUNNERS.contains(&first) {
             words = skip(rest, |word| word.starts_with('-'));
             continue;
         }
-        if first == "dotenv" {
-            let end = rest.iter().position(|word| *word == "--")?;
-            words = &rest[end + 1..];
+        if let Some(inner) = wrapped(first, rest) {
+            words = inner;
             continue;
         }
         if MANAGERS.contains(&first) && !(first == "bun" && rest.first() != Some(&"x")) {
@@ -324,6 +390,12 @@ fn commands(script: &str) -> Vec<Vec<String>> {
         .last_mut()
         .expect("there is always a command")
         .extend(word);
+    let nested: Vec<Vec<String>> = commands
+        .iter()
+        .flat_map(|words| spawned(words))
+        .flat_map(|script| self::commands(&script))
+        .collect();
+    commands.extend(nested);
     commands
 }
 
@@ -368,17 +440,10 @@ fn run(words: &[&str], bins: &BTreeMap<String, String>, used: &mut BTreeSet<Stri
             }
         }
         preloads(rest, used);
-        let Some(package) = bins.get(first) else {
-            return;
-        };
-        used.insert(package.clone());
-        match first {
-            "cross-env" => words = rest,
-            "dotenv" => match rest.iter().position(|word| *word == "--") {
-                Some(end) => words = &rest[end + 1..],
-                None => return,
-            },
-            _ => return,
+        used.extend(bins.get(first).cloned());
+        match wrapped(first, rest) {
+            Some(inner) => words = inner,
+            None => return,
         }
     }
 }
@@ -490,10 +555,17 @@ mod tests {
             "yarn tsx x.ts",
             "bun x tsx x.ts",
             "npm exec -- tsx x.ts",
+            "dotenv -e .env tsx x.ts",
+            "env -u DEBUG -i A=1 tsx x.ts",
+            "env-cmd -f .env.test --silent tsx x.ts",
+            "retry -n 3 -- tsx x.ts",
+            "oxnode x.ts",
+            "zx x.ts",
+            "ts-node-transpile-only x.ts",
         ] {
             assert_eq!(files(script), [run(None, &[], &["x.ts"])], "{script}");
         }
-        assert!(files("dotenv -e .env tsx x.ts").is_empty());
+        assert!(files("dotenv -e .env").is_empty());
         assert!(files("npm run build && jest && pnpm").is_empty());
     }
 
@@ -645,6 +717,25 @@ mod tests {
         );
         assert_eq!(used("dotenv -e .env -- jest"), ["dotenv-cli", "jest"]);
         assert_eq!(used("dotenv -e .env"), ["dotenv-cli"]);
+        assert_eq!(used("dotenv -e .env jest"), ["dotenv-cli", "jest"]);
+        assert_eq!(used("env -C dir NODE_ENV=test jest"), ["jest"]);
+    }
+
+    #[test]
+    fn spawners_run_each_argument_that_is_a_command() {
+        assert_eq!(
+            used("start-server-and-test 'nodemon a.js' http://localhost:3000 'jest --ci'"),
+            ["jest", "nodemon"]
+        );
+        assert_eq!(
+            used("env-cmd --use-shell \"tsc -p . && eslint .\""),
+            ["eslint", "typescript"]
+        );
+        assert_eq!(
+            files("glob -c \"tsx x.ts\" '*.json'"),
+            [run(None, &[], &["x.ts"])]
+        );
+        assert_eq!(binaries("server-test start 3000 test"), ["server-test"]);
     }
 
     #[test]

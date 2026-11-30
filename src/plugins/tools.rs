@@ -24,6 +24,15 @@ pub struct Tool {
     pub keys: &'static [Key],
     /// Globs of its test files (`**/*.stories.*`, `cypress/**`).
     pub tests: &'static [&'static str],
+    /// Globs of the test files it finds by convention, with or without a configuration
+    /// (Evalite's `**/*.eval.ts`).
+    pub conventions: &'static [&'static str],
+    /// Keys whose values are its test files, as globs, files or folders relative to the package
+    /// (Web Test Runner's `files`).
+    pub test_keys: &'static [&'static str],
+    /// Globs of the production entries it loads by convention, configured or not (Temporal's
+    /// `src/workflows`).
+    pub production: &'static [&'static str],
     /// Keys whose values are production entries, relative to the package (tsup's `entry`).
     pub entry_keys: &'static [&'static str],
     /// Keys whose values are commands it runs (Prisma's `seed`); `*` for every value.
@@ -33,19 +42,29 @@ pub struct Tool {
     /// Keys of a YAML configuration, at any depth, whose value on the same line is a command it
     /// runs (lefthook's `run`).
     pub line_keys: &'static [&'static str],
+    /// Packages it loads whenever it is configured (Panda's `postcss`).
+    pub uses: &'static [&'static str],
+    /// Whether the files the scripts pass to its command are production entries
+    /// (`tsdown src/index.ts`).
+    pub argument_entries: bool,
 }
 
 /// A tool with nothing: each tool fills what it has.
-const BASE: Tool = Tool {
+pub(super) const BASE: Tool = Tool {
     name: "",
     configs: &[],
     manifest_key: "",
     keys: &[],
     tests: &[],
+    conventions: &[],
+    test_keys: &[],
+    production: &[],
     entry_keys: &[],
     command_keys: &[],
     command_files: &[],
     line_keys: &[],
+    uses: &[],
+    argument_entries: false,
 };
 
 /// A key of a configuration whose values are package names, maybe in the tool's shorthand.
@@ -59,14 +78,22 @@ pub struct Key {
     /// Whether the packages are the keys of an object (release-it's
     /// `plugins: { "@release-it/bumper": { ... } }`).
     pub object_keys: bool,
+    /// Whether the packages are the values of an object, by pattern (Parcel's
+    /// `transformers: { "*.svg": ["...", "@parcel/transformer-svg-react"] }`).
+    pub object_values: bool,
 }
 
-const fn key(name: &'static str, prefix: &'static str, scoped_prefix: &'static str) -> Key {
+pub(super) const fn key(
+    name: &'static str,
+    prefix: &'static str,
+    scoped_prefix: &'static str,
+) -> Key {
     Key {
         name,
         prefix,
         scoped_prefix,
         object_keys: false,
+        object_values: false,
     }
 }
 
@@ -456,6 +483,745 @@ pub const RELEASE_IT: Tool = Tool {
     ..BASE
 };
 
+// build tools, bundlers and code generators
+
+/// The given names, then each stem with every JavaScript extension (`bump.config.ts`).
+macro_rules! configs {
+    ($($name:expr),* ; $($stem:expr),*) => {
+        &[
+            $($name,)*
+            $(
+                concat!($stem, ".js"),
+                concat!($stem, ".cjs"),
+                concat!($stem, ".mjs"),
+                concat!($stem, ".ts"),
+                concat!($stem, ".cts"),
+                concat!($stem, ".mts"),
+            )*
+        ]
+    };
+}
+
+/// The files c12 (unjs) loads a configuration named `name` from: `.<name>rc`,
+/// `<name>.config.*` and `.config/<name>rc.*`.
+macro_rules! c12 {
+    ($name:literal) => {
+        configs!(
+            concat!(".", $name, "rc"),
+            concat!(".", $name, "rc.json"),
+            concat!(".config/", $name, "rc"),
+            concat!(".config/", $name, "rc.json");
+            concat!(".", $name, "rc"),
+            concat!($name, ".config"),
+            concat!(".config/", $name, "rc")
+        )
+    };
+}
+
+/// Parcel's keys that name plugins, as a list or by file pattern.
+macro_rules! parcel {
+    ($($name:literal),*) => {
+        &[$(Key { object_values: true, ..key($name, "", "") }),*]
+    };
+}
+
+pub const PARCEL: Tool = Tool {
+    name: "parcel",
+    configs: &[".parcelrc"],
+    keys: parcel!(
+        "extends",
+        "resolvers",
+        "transformers",
+        "bundler",
+        "namers",
+        "runtimes",
+        "packagers",
+        "optimizers",
+        "compressors",
+        "reporters",
+        "validators"
+    ),
+    ..BASE
+};
+
+pub const ROLLDOWN: Tool = Tool {
+    name: "rolldown",
+    configs: configs!(; "rolldown.config"),
+    entry_keys: &["input"],
+    ..BASE
+};
+
+pub const RSLIB: Tool = Tool {
+    name: "@rslib/core",
+    configs: configs!(; "rslib.config"),
+    entry_keys: &["entry"],
+    ..BASE
+};
+
+pub const TSDOWN: Tool = Tool {
+    name: "tsdown",
+    configs: configs!("tsdown.config.json"; "tsdown.config"),
+    manifest_key: "tsdown",
+    entry_keys: &["entry"],
+    argument_entries: true,
+    ..BASE
+};
+
+pub const SVGO: Tool = Tool {
+    name: "svgo",
+    configs: &["svgo.config.js", "svgo.config.cjs", "svgo.config.mjs"],
+    ..BASE
+};
+
+pub const SVGR: Tool = Tool {
+    name: "@svgr/cli",
+    configs: configs!(
+        ".svgrrc",
+        ".svgrrc.json",
+        ".svgrrc.yaml",
+        ".svgrrc.yml",
+        ".config/svgrrc",
+        ".config/svgrrc.json",
+        ".config/svgrrc.yaml",
+        ".config/svgrrc.yml";
+        ".svgrrc",
+        "svgr.config",
+        ".config/svgrrc"
+    ),
+    manifest_key: "svgr",
+    keys: &[key("plugins", "", "")],
+    ..BASE
+};
+
+pub const PURGECSS: Tool = Tool {
+    name: "purgecss",
+    configs: &["purgecss.config.js"],
+    ..BASE
+};
+
+pub const PANDA: Tool = Tool {
+    name: "@pandacss/dev",
+    configs: configs!(; "panda.config"),
+    keys: &[key("presets", "", "")],
+    uses: &["postcss"],
+    ..BASE
+};
+
+pub const BUMPP: Tool = Tool {
+    name: "bumpp",
+    configs: c12!("bump"),
+    ..BASE
+};
+
+pub const CHANGELOGEN: Tool = Tool {
+    name: "changelogen",
+    configs: c12!("changelog"),
+    ..BASE
+};
+
+pub const CHANGELOGITHUB: Tool = Tool {
+    name: "changelogithub",
+    configs: c12!("changelogithub"),
+    ..BASE
+};
+
+pub const OPENAPI_TS: Tool = Tool {
+    name: "@hey-api/openapi-ts",
+    configs: c12!("openapi-ts"),
+    ..BASE
+};
+
+pub const PLOP: Tool = Tool {
+    name: "plop",
+    configs: &["plopfile.js", "plopfile.cjs", "plopfile.mjs", "plopfile.ts"],
+    ..BASE
+};
+
+pub const CREATE_TYPESCRIPT_APP: Tool = Tool {
+    name: "create-typescript-app",
+    configs: &[
+        "create-typescript-app.config.js",
+        "create-typescript-app.config.cjs",
+        "create-typescript-app.config.mjs",
+        "create-typescript-app.config.ts",
+    ],
+    ..BASE
+};
+
+pub const ORVAL: Tool = Tool {
+    name: "orval",
+    configs: &[
+        "orval.config.js",
+        "orval.config.mjs",
+        "orval.config.ts",
+        "orval.config.mts",
+    ],
+    // A mutator's `path` and an input's `transformer`: code the generated client loads.
+    entry_keys: &["path", "transformer"],
+    ..BASE
+};
+
+pub const KYSELY_CODEGEN: Tool = Tool {
+    name: "kysely-codegen",
+    configs: &[
+        ".kysely-codegenrc.js",
+        ".kysely-codegenrc.ts",
+        ".kysely-codegenrc.cjs",
+        ".config/kysely-codegenrc.js",
+        ".config/kysely-codegenrc.ts",
+        ".config/kysely-codegenrc.cjs",
+        "kysely-codegen.config.js",
+        "kysely-codegen.config.ts",
+        "kysely-codegen.config.cjs",
+    ],
+    ..BASE
+};
+
+pub const I18NEXT_PARSER: Tool = Tool {
+    name: "i18next-parser",
+    configs: &[
+        "i18next-parser.config.js",
+        "i18next-parser.config.mjs",
+        "i18next-parser.config.json",
+        "i18next-parser.config.ts",
+        "i18next-parser.config.yaml",
+        "i18next-parser.config.yml",
+    ],
+    ..BASE
+};
+
+pub const LINGUI: Tool = Tool {
+    name: "@lingui/cli",
+    configs: &[
+        "lingui.config.js",
+        "lingui.config.cjs",
+        "lingui.config.ts",
+        "lingui.config.mjs",
+        ".linguirc.js",
+        ".linguirc.ts",
+    ],
+    ..BASE
+};
+
+// React, mobile, Astro and documentation sites
+
+pub const EXPRESSIVE_CODE: Tool = Tool {
+    name: "astro-expressive-code",
+    configs: &[
+        "ec.config.mjs",
+        "ec.config.js",
+        "ec.config.cjs",
+        "ec.config.ts",
+    ],
+    ..BASE
+};
+
+pub const LUNARIA: Tool = Tool {
+    name: "@lunariajs/core",
+    configs: &["lunaria.config.json"],
+    entry_keys: &["location", "renderer", "customCss", "inline"],
+    ..BASE
+};
+
+// test runners, linters and checks
+
+/// The files where cosmiconfig looks for the configuration of `name`: `.namerc` (JSON or YAML),
+/// `.namerc.json` and the like, `name.config.js` and the like, also in `.config/`.
+macro_rules! cosmiconfig {
+    ($name:literal) => {
+        &[
+            concat!(".", $name, "rc"),
+            concat!(".", $name, "rc.json"),
+            concat!(".", $name, "rc.yaml"),
+            concat!(".", $name, "rc.yml"),
+            concat!(".", $name, "rc.js"),
+            concat!(".", $name, "rc.ts"),
+            concat!(".", $name, "rc.cjs"),
+            concat!(".", $name, "rc.mjs"),
+            concat!($name, ".config.js"),
+            concat!($name, ".config.ts"),
+            concat!($name, ".config.cjs"),
+            concat!($name, ".config.mjs"),
+            concat!(".config/", $name, "rc"),
+            concat!(".config/", $name, "rc.json"),
+            concat!(".config/", $name, "rc.yaml"),
+            concat!(".config/", $name, "rc.yml"),
+            concat!(".config/", $name, "rc.js"),
+            concat!(".config/", $name, "rc.ts"),
+            concat!(".config/", $name, "rc.cjs"),
+            concat!(".config/", $name, "rc.mjs"),
+        ]
+    };
+}
+
+pub const EVALITE: Tool = Tool {
+    name: "evalite",
+    configs: &[
+        "evalite.config.ts",
+        "evalite.config.mts",
+        "evalite.config.js",
+        "evalite.config.mjs",
+    ],
+    keys: &[key("setupFiles", "", "")],
+    conventions: &["**/*.eval.ts", "**/*.eval.mts"],
+    ..BASE
+};
+
+pub const WEB_TEST_RUNNER: Tool = Tool {
+    name: "@web/test-runner",
+    configs: &[
+        "web-test-runner.config.js",
+        "web-test-runner.config.cjs",
+        "web-test-runner.config.mjs",
+    ],
+    test_keys: &["files"],
+    ..BASE
+};
+
+pub const LOST_PIXEL: Tool = Tool {
+    name: "lost-pixel",
+    configs: &["lostpixel.config.js", "lostpixel.config.ts"],
+    ..BASE
+};
+
+pub const LADLE: Tool = Tool {
+    name: "@ladle/react",
+    configs: &[".ladle/config.mjs", ".ladle/config.js", ".ladle/config.ts"],
+    conventions: &[
+        "src/**/*.stories.{js,jsx,ts,tsx,mdx}",
+        ".ladle/components.{js,jsx,ts,tsx}",
+    ],
+    test_keys: &["stories"],
+    ..BASE
+};
+
+pub const DANGER: Tool = Tool {
+    name: "danger",
+    configs: &[
+        "dangerfile.js",
+        "dangerfile.cjs",
+        "dangerfile.mjs",
+        "dangerfile.ts",
+        "dangerfile.mts",
+        "Dangerfile.js",
+        "Dangerfile.mjs",
+        "Dangerfile.ts",
+        "Dangerfile.mts",
+    ],
+    ..BASE
+};
+
+pub const DEPENDENCY_CRUISER: Tool = Tool {
+    name: "dependency-cruiser",
+    configs: &[
+        ".dependency-cruiser.js",
+        ".dependency-cruiser.cjs",
+        ".dependency-cruiser.mjs",
+        ".dependency-cruiser.json",
+    ],
+    ..BASE
+};
+
+pub const CSPELL: Tool = Tool {
+    name: "cspell",
+    configs: &[
+        "cspell.json",
+        "cSpell.json",
+        ".cspell.json",
+        ".cSpell.json",
+        "cspell.jsonc",
+        ".cspell.jsonc",
+        "cspell.yaml",
+        ".cspell.yaml",
+        "cspell.yml",
+        ".cspell.yml",
+        "cspell.config.json",
+        "cspell.config.jsonc",
+        "cspell.config.yaml",
+        "cspell.config.yml",
+        "cspell.config.js",
+        "cspell.config.cjs",
+        "cspell.config.mjs",
+        "cspell.config.ts",
+        ".vscode/cspell.json",
+        ".vscode/cSpell.json",
+        ".vscode/.cspell.json",
+        ".config/cspell.json",
+        ".config/.cspell.json",
+        ".config/cspell.config.json",
+        ".config/cspell.config.yaml",
+        ".config/cspell.config.js",
+    ],
+    manifest_key: "cspell",
+    keys: &[key("import", "", "")],
+    ..BASE
+};
+
+pub const MARKDOWNLINT: Tool = Tool {
+    name: "markdownlint-cli",
+    configs: &[
+        ".markdownlint.json",
+        ".markdownlint.jsonc",
+        ".markdownlint.yaml",
+        ".markdownlint.yml",
+        ".markdownlint.cjs",
+        ".markdownlint.mjs",
+    ],
+    keys: &[
+        key("extends", "", ""),
+        key("customRules", "", ""),
+        key("markdownItPlugins", "", ""),
+        key("outputFormatters", "", ""),
+    ],
+    ..BASE
+};
+
+pub const MARKDOWNLINT_CLI2: Tool = Tool {
+    name: "markdownlint-cli2",
+    configs: &[
+        ".markdownlint-cli2.jsonc",
+        ".markdownlint-cli2.yaml",
+        ".markdownlint-cli2.cjs",
+        ".markdownlint-cli2.mjs",
+    ],
+    ..MARKDOWNLINT
+};
+
+/// remark and mdxlint load the plugin `x` as `remark-x`.
+const REMARK_PLUGINS: Key = key("plugins", "remark", "remark");
+
+pub const MDXLINT: Tool = Tool {
+    name: "mdxlint",
+    configs: &[
+        ".mdxlintrc",
+        ".mdxlintrc.json",
+        ".mdxlintrc.js",
+        ".mdxlintrc.cjs",
+        ".mdxlintrc.mjs",
+        ".mdxlintrc.yml",
+        ".mdxlintrc.yaml",
+    ],
+    manifest_key: "mdxlint",
+    keys: &[REMARK_PLUGINS],
+    ..BASE
+};
+
+pub const REMARK: Tool = Tool {
+    name: "remark-cli",
+    configs: &[
+        ".remarkrc",
+        ".remarkrc.json",
+        ".remarkrc.js",
+        ".remarkrc.cjs",
+        ".remarkrc.mjs",
+        ".remarkrc.yml",
+        ".remarkrc.yaml",
+    ],
+    manifest_key: "remarkConfig",
+    keys: &[REMARK_PLUGINS],
+    ..BASE
+};
+
+pub const TEXTLINT: Tool = Tool {
+    name: "textlint",
+    configs: &[
+        ".textlintrc",
+        ".textlintrc.json",
+        ".textlintrc.yaml",
+        ".textlintrc.yml",
+        ".textlintrc.js",
+        ".textlintrc.cjs",
+    ],
+    manifest_key: "textlint",
+    keys: &[
+        Key {
+            object_keys: true,
+            ..key("rules", "textlint-rule", "textlint-rule")
+        },
+        Key {
+            object_keys: true,
+            ..key("filters", "textlint-filter-rule", "textlint-filter-rule")
+        },
+        Key {
+            object_keys: true,
+            ..key("plugins", "textlint-plugin", "textlint-plugin")
+        },
+    ],
+    ..BASE
+};
+
+pub const STYLELINT: Tool = Tool {
+    name: "stylelint",
+    configs: cosmiconfig!("stylelint"),
+    manifest_key: "stylelint",
+    keys: &[
+        key("extends", "", ""),
+        key("plugins", "", ""),
+        key("customSyntax", "", ""),
+    ],
+    ..BASE
+};
+
+pub const LINTHTML: Tool = Tool {
+    name: "@linthtml/linthtml",
+    configs: cosmiconfig!("linthtml"),
+    manifest_key: "linthtmlConfig",
+    keys: &[key("extends", "", ""), key("plugins", "", "")],
+    ..BASE
+};
+
+pub const EMBER_TEMPLATE_LINT: Tool = Tool {
+    name: "ember-template-lint",
+    configs: &[
+        ".template-lintrc.js",
+        ".template-lintrc.cjs",
+        ".template-lintrc.mjs",
+    ],
+    keys: &[key("plugins", "", "")],
+    ..BASE
+};
+
+pub const LOCKFILE_LINT: Tool = Tool {
+    name: "lockfile-lint",
+    configs: cosmiconfig!("lockfile-lint"),
+    manifest_key: "lockfile-lint",
+    ..BASE
+};
+
+pub const NPM_PACKAGE_JSON_LINT: Tool = Tool {
+    name: "npm-package-json-lint",
+    configs: cosmiconfig!("npmpackagejsonlint"),
+    manifest_key: "npmpackagejsonlint",
+    keys: &[key("extends", "", "")],
+    ..BASE
+};
+
+pub const SYNCPACK: Tool = Tool {
+    name: "syncpack",
+    configs: cosmiconfig!("syncpack"),
+    manifest_key: "syncpack",
+    ..BASE
+};
+
+pub const XO: Tool = Tool {
+    name: "xo",
+    configs: &[
+        ".xo-config",
+        ".xo-config.json",
+        ".xo-config.js",
+        ".xo-config.cjs",
+        "xo.config.js",
+        "xo.config.cjs",
+        "xo.config.mjs",
+        "xo.config.ts",
+        "xo.config.cts",
+        "xo.config.mts",
+    ],
+    manifest_key: "xo",
+    ..ESLINT
+};
+
+pub const RSLINT: Tool = Tool {
+    name: "@rslint/core",
+    configs: &[
+        "rslint.config.js",
+        "rslint.config.mjs",
+        "rslint.config.ts",
+        "rslint.config.mts",
+        "rslint.json",
+        "rslint.jsonc",
+    ],
+    ..BASE
+};
+
+pub const OXFMT: Tool = Tool {
+    name: "oxfmt",
+    configs: &[
+        ".oxfmtrc.json",
+        ".oxfmtrc.jsonc",
+        "oxfmt.config.ts",
+        "oxfmt.config.mts",
+    ],
+    ..BASE
+};
+
+// scripts, runners and hooks
+
+pub const NODE_MODULES_INSPECTOR: Tool = Tool {
+    name: "node-modules-inspector",
+    configs: &[
+        "node-modules-inspector.config.ts",
+        "node-modules-inspector.config.mts",
+        "node-modules-inspector.config.cts",
+        "node-modules-inspector.config.js",
+        "node-modules-inspector.config.mjs",
+        "node-modules-inspector.config.cjs",
+        "node-modules-inspector.config.json",
+    ],
+    ..BASE
+};
+
+pub const WIREIT: Tool = Tool {
+    name: "wireit",
+    manifest_key: "wireit",
+    command_keys: &["command"],
+    ..BASE
+};
+
+pub const SIMPLE_GIT_HOOKS: Tool = Tool {
+    name: "simple-git-hooks",
+    configs: &[
+        ".simple-git-hooks.cjs",
+        ".simple-git-hooks.js",
+        ".simple-git-hooks.mjs",
+        ".simple-git-hooks.json",
+        "simple-git-hooks.cjs",
+        "simple-git-hooks.js",
+        "simple-git-hooks.mjs",
+        "simple-git-hooks.json",
+    ],
+    manifest_key: "simple-git-hooks",
+    command_keys: &["*"],
+    ..BASE
+};
+
+pub const YORKIE: Tool = Tool {
+    name: "yorkie",
+    manifest_key: "gitHooks",
+    command_keys: &["*"],
+    ..BASE
+};
+
+pub const NANO_STAGED: Tool = Tool {
+    name: "nano-staged",
+    configs: &[
+        ".nano-staged.js",
+        ".nano-staged.cjs",
+        ".nano-staged.mjs",
+        ".nano-staged.json",
+        "nano-staged.js",
+        "nano-staged.cjs",
+        "nano-staged.mjs",
+        "nano-staged.json",
+        ".nanostagedrc",
+    ],
+    manifest_key: "nano-staged",
+    command_keys: &["*"],
+    ..BASE
+};
+
+// platforms, backends and services
+
+pub const VERCEL: Tool = Tool {
+    name: "@vercel/config",
+    configs: &[
+        "vercel.ts",
+        "vercel.mts",
+        "vercel.js",
+        "vercel.mjs",
+        "vercel.cjs",
+    ],
+    ..BASE
+};
+
+pub const HARDHAT: Tool = Tool {
+    name: "hardhat",
+    configs: &[
+        "hardhat.config.js",
+        "hardhat.config.cjs",
+        "hardhat.config.mjs",
+        "hardhat.config.ts",
+        "hardhat.config.cts",
+        "hardhat.config.mts",
+    ],
+    ..BASE
+};
+
+pub const SANITY: Tool = Tool {
+    name: "sanity",
+    configs: &[
+        "sanity.cli.ts",
+        "sanity.cli.js",
+        "sanity.blueprint.ts",
+        "sanity.blueprint.js",
+        "sanity.blueprint.json",
+    ],
+    // The studio is built from its configuration.
+    production: &["sanity.config.{js,jsx,ts,tsx}"],
+    ..BASE
+};
+
+pub const TAURI: Tool = Tool {
+    name: "@tauri-apps/cli",
+    configs: &[
+        "src-tauri/tauri.conf.json",
+        "src-tauri/tauri.conf.json5",
+        "src-tauri/tauri.macos.conf.json",
+        "src-tauri/tauri.linux.conf.json",
+        "src-tauri/tauri.windows.conf.json",
+        "src-tauri/tauri.android.conf.json",
+        "src-tauri/tauri.ios.conf.json",
+        "tauri.conf.json",
+        "tauri.conf.json5",
+    ],
+    command_keys: &[
+        "beforeDevCommand",
+        "beforeBuildCommand",
+        "beforeBundleCommand",
+        "before-dev-command",
+        "before-build-command",
+        "before-bundle-command",
+    ],
+    ..BASE
+};
+
+pub const TEMPORAL: Tool = Tool {
+    name: "@temporalio/worker",
+    production: &[
+        "src/workflows.{js,cjs,mjs,ts,cts,mts}",
+        "src/workflows/index.{js,cjs,mjs,ts,cts,mts}",
+    ],
+    ..BASE
+};
+
+pub const MASTRA: Tool = Tool {
+    name: "mastra",
+    production: &[
+        "src/mastra/index.{js,ts}",
+        "src/mastra/{storage,observability,logger,server,studio}.{js,ts,mjs,mts}",
+        "src/mastra/workflows/*.{js,ts}",
+        "src/mastra/tools/**/*.{js,ts}",
+        "src/mastra/agents/*/{config,instructions,memory,workspace}.{js,ts}",
+        "src/mastra/agents/*/subagents/*/{config,instructions,memory,workspace}.{js,ts}",
+        "src/mastra/agents/*/{tools,scorers,skills,processors/input,processors/output}/*.{js,ts}",
+        "src/mastra/agents/*/subagents/*/{tools,scorers,skills,processors/input,processors/output}/*.{js,ts}",
+        "src/mastra/agents/*/tools/**/*.{js,ts}",
+        "src/mastra/agents/*/schedules/**/*.{js,ts}",
+        "src/mastra/agents/*/subagents/*/schedules/**/*.{js,ts}",
+    ],
+    ..BASE
+};
+
+pub const FLUE: Tool = Tool {
+    name: "@flue/runtime",
+    configs: &[
+        "flue.config.ts",
+        "flue.config.mts",
+        "flue.config.mjs",
+        "flue.config.js",
+        "flue.config.cjs",
+        "flue.config.cts",
+    ],
+    production: &[
+        "{app,db,cloudflare}.{ts,mts,js,mjs}",
+        "src/{app,db,cloudflare}.{ts,mts,js,mjs}",
+        "{agent,agents/*,agents/*/agent}.{ts,mts,js,mjs}",
+        "src/{agent,agents/*,agents/*/agent}.{ts,mts,js,mjs}",
+    ],
+    entry_keys: &["app", "db", "cloudflare", "agents"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -477,20 +1243,30 @@ impl Plugin for Tool {
     }
 
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
+        if self.argument_entries {
+            for arguments in context.arguments(self.name) {
+                contribution.entry_arguments(context.root, &arguments);
+            }
+        }
+        contribution
+            .tests
+            .extend(self.conventions.iter().map(|glob| glob.to_string()));
+        contribution
+            .production
+            .extend(self.production.iter().map(|glob| glob.to_string()));
         if !self.configured(context) {
             return;
         }
         contribution.packages.insert(self.name.to_string());
         contribution
+            .packages
+            .extend(self.uses.iter().map(|name| name.to_string()));
+        contribution
             .tests
             .extend(self.tests.iter().map(|glob| glob.to_string()));
         for name in self.command_files {
             let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
-            // Not the shebang, comments, or husky 8's `. "$(dirname -- "$0")/_/husky.sh"`.
-            let commands = source.lines().map(str::trim).filter(|line| {
-                !line.is_empty() && !line.starts_with('#') && !line.starts_with(". ")
-            });
-            contribution.scripts.extend(commands.map(str::to_string));
+            contribution.scripts.extend(shell_commands(&source));
         }
         for name in self.configs.iter().filter(|_| !self.line_keys.is_empty()) {
             let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
@@ -530,9 +1306,12 @@ impl Tool {
             Value::Object(object) => {
                 for (name, value) in object {
                     if let Some(key) = self.keys.iter().find(|key| key.name == name) {
-                        let items = match (key.object_keys, value) {
-                            (true, Value::Object(object)) => {
+                        let items = match (key.object_keys, key.object_values, value) {
+                            (true, _, Value::Object(object)) => {
                                 object.keys().map(String::as_str).collect()
+                            }
+                            (_, true, Value::Object(object)) => {
+                                object.values().flat_map(named).collect()
                             }
                             _ => named(value),
                         };
@@ -544,6 +1323,14 @@ impl Tool {
                         contribution
                             .production
                             .extend(strings(value).into_iter().flat_map(entry));
+                    }
+                    if self.test_keys.contains(&name.as_str()) {
+                        let paths = strings(value)
+                            .into_iter()
+                            .filter(|path| !path.starts_with('!'));
+                        contribution
+                            .tests
+                            .extend(paths.map(|path| test_path(context.root, path)));
                     }
                     if self
                         .command_keys
@@ -564,6 +1351,16 @@ impl Tool {
             _ => {}
         }
     }
+}
+
+/// The commands of a shell script: its lines but the shebang, comments, and the files it
+/// sources (husky 8's `. "$(dirname -- "$0")/_/husky.sh"`).
+pub(super) fn shell_commands(source: &str) -> Vec<String> {
+    let commands = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(". "));
+    commands.map(str::to_string).collect()
 }
 
 /// The names in a value: a name, a `[name, options]` pair, an object with a `name`
@@ -656,7 +1453,7 @@ pub(super) fn yaml_values(source: &str, keys: &[&str]) -> Vec<String> {
 }
 
 /// Every string in a value, at any depth (the entries of webpack's `{ app: "./src/app" }`).
-fn strings(value: &Value) -> Vec<&str> {
+pub(super) fn strings(value: &Value) -> Vec<&str> {
     match value {
         Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(strings).collect(),
@@ -665,9 +1462,22 @@ fn strings(value: &Value) -> Vec<&str> {
     }
 }
 
-/// The globs of an entry path: itself, and with any extension when it has none (`./src/app`).
-fn entry(path: &str) -> Vec<String> {
+/// The glob of a test path a configuration gives: a folder is everything in it.
+fn test_path(root: &Path, path: &str) -> String {
+    let path = path.trim_start_matches("./").trim_end_matches('/');
+    match root.join(path).is_dir() {
+        true => format!("{path}/**"),
+        false => path.to_string(),
+    }
+}
+
+/// The globs of an entry path: itself, and with any extension when it has none (`./src/app`);
+/// everything in it when it is a folder (`./src/runtime/`).
+pub(super) fn entry(path: &str) -> Vec<String> {
     let path = path.trim_start_matches("./");
+    if let Some(folder) = path.strip_suffix('/') {
+        return vec![format!("{folder}/**")];
+    }
     match Path::new(path).extension() {
         Some(_) => vec![path.to_string()],
         None => vec![path.to_string(), format!("{path}.*")],
@@ -743,6 +1553,21 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
     Some(serde_json::from_str(&json).unwrap_or_else(|_| super::mocha::yaml(&source)))
 }
 
+// Vite and Vue ecosystem and web frameworks
+
+pub const VITE_PWA_ASSETS_GENERATOR: Tool = Tool {
+    name: "@vite-pwa/assets-generator",
+    configs: &[
+        "pwa-assets.config.js",
+        "pwa-assets.config.cjs",
+        "pwa-assets.config.mjs",
+        "pwa-assets.config.ts",
+        "pwa-assets.config.cts",
+        "pwa-assets.config.mts",
+    ],
+    ..BASE
+};
+
 #[cfg(test)]
 mod tests {
     use super::super::Context;
@@ -760,6 +1585,24 @@ mod tests {
         let found = setup(dir.path(), &declared(&["wrangler"]), &json!({}));
         assert_eq!(found.production, strings(&["src/worker.ts"]));
         assert!(found.packages.contains("wrangler"));
+    }
+
+    #[test]
+    fn conventional_entries_count_without_a_config_and_tauri_runs_its_commands() {
+        let dir = project(&[(
+            "src-tauri/tauri.conf.json",
+            r#"{ "build": { "beforeDevCommand": "npm run dev", "before-build-command": { "script": "npm run build" } } }"#,
+        )]);
+        let found = setup(dir.path(), &declared(&["@temporalio/worker"]), &json!({}));
+        assert_eq!(
+            found.production,
+            strings(&[
+                "src/workflows.{js,cjs,mjs,ts,cts,mts}",
+                "src/workflows/index.{js,cjs,mjs,ts,cts,mts}",
+            ])
+        );
+        assert_eq!(found.scripts, strings(&["npm run dev", "npm run build"]));
+        assert_eq!(found.packages, declared(&["@tauri-apps/cli"]));
     }
 
     #[test]
@@ -787,6 +1630,24 @@ mod tests {
             ])
         );
         assert_eq!(found.scripts, strings(&["npm test", "auto-changelog -p"]));
+    }
+
+    #[test]
+    fn test_keys_name_globs_files_and_folders_and_conventions_need_no_config() {
+        let dir = project(&[
+            (
+                "web-test-runner.config.mjs",
+                r#"export default { files: ["./wtr/", "!skip/**"], groups: [{ files: "g/**/*.test.js" }] };"#,
+            ),
+            ("wtr/a.test.js", ""),
+        ]);
+        let found = setup(dir.path(), &declared(&["@web/test-runner"]), &json!({}));
+        assert_eq!(found.tests, strings(&["wtr/**", "g/**/*.test.js"]));
+        assert_eq!(found.packages, declared(&["@web/test-runner"]));
+        let empty = project(&[]);
+        let found = setup(empty.path(), &declared(&["evalite"]), &json!({}));
+        assert_eq!(found.tests, strings(&["**/*.eval.ts", "**/*.eval.mts"]));
+        assert!(found.packages.is_empty());
     }
 
     #[test]
@@ -922,5 +1783,90 @@ mod tests {
         let dir = project(&[]);
         let found = setup(dir.path(), &declared(&["eslint"]), &json!({}));
         assert!(found.packages.is_empty());
+    }
+
+    #[test]
+    fn parcel_names_plugins_in_lists_and_by_file_pattern() {
+        let dir = project(&[(
+            ".parcelrc",
+            r#"{
+                "extends": ["@parcel/config-default"],
+                "bundler": "@parcel/bundler-default",
+                "transformers": { "*.svg": ["...", "@parcel/transformer-svg-react"], "*.md": "./md.js" },
+                "packagers": { "*.html": "@parcel/packager-html" }
+            }"#,
+        )]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.packages,
+            declared(&[
+                "@parcel/bundler-default",
+                "@parcel/config-default",
+                "@parcel/packager-html",
+                "@parcel/transformer-svg-react",
+                "parcel",
+            ])
+        );
+    }
+
+    #[test]
+    fn tsdown_arguments_are_entries_and_panda_uses_postcss() {
+        let dir = project(&[
+            ("src/index.ts", ""),
+            (".config/changelogithubrc.ts", "export default {};"),
+            (
+                "panda.config.mjs",
+                r#"export default { presets: ["@pandacss/preset-panda"] };"#,
+            ),
+        ]);
+        let manifest = json!({ "scripts": { "build": "tsdown --format esm src/index.ts" } });
+        let found = setup(dir.path(), &declared(&["tsdown"]), &manifest);
+        assert_eq!(found.production, strings(&["src/index.ts"]));
+        assert_eq!(
+            found.files,
+            strings(&["./panda.config.mjs", "./.config/changelogithubrc.ts"])
+        );
+        assert_eq!(
+            found.packages,
+            declared(&[
+                "@pandacss/dev",
+                "@pandacss/preset-panda",
+                "changelogithub",
+                "postcss"
+            ])
+        );
+    }
+
+    #[test]
+    fn a_folder_entry_is_everything_in_it() {
+        assert_eq!(super::entry("./src/runtime/"), ["src/runtime/**"]);
+    }
+
+    #[test]
+    fn expressive_code_and_the_files_lunaria_tracks_are_used() {
+        let dir = project(&[
+            ("ec.config.mjs", "export default {};"),
+            (
+                "lunaria.config.json",
+                r#"{ "files": [{ "location": "src/content/**/*.md" }], "renderer": "./lunaria/renderer",
+                     "dashboard": { "customCss": ["./a.css"], "favicon": { "inline": "./icon.svg" } } }"#,
+            ),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.production,
+            strings(&[
+                "src/content/**/*.md",
+                "lunaria/renderer",
+                "lunaria/renderer.*",
+                "a.css",
+                "icon.svg",
+            ])
+        );
+        assert_eq!(found.files, strings(&["./ec.config.mjs"]));
+        assert_eq!(
+            found.packages,
+            declared(&["@lunariajs/core", "astro-expressive-code"])
+        );
     }
 }

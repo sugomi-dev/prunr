@@ -1,0 +1,6 @@
+[install]
+exact = true
+
+[test]
+preload = ["./preload/dom.ts", "happy-dom-preload"]
+coverage = true

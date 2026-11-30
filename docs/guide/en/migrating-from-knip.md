@@ -6,9 +6,10 @@ each one reads the code and the tool configs, and in what each one chooses not t
 
 ## Before you switch
 
-Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it
-has many more plugins (prunr knows about 65 tools and frameworks; Knip, over a hundred) and more
-mileage. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
+Knip is the reference for ESM and TypeScript. On a project that is only ESM and TypeScript, it has
+more mileage, and it runs the configs, so it sees what a config builds with code. prunr covers
+every tool Knip has a plugin for ([Frameworks](frameworks.md)), reading the configs without
+running them. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
 [Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).
 
@@ -176,11 +177,12 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 |---|---|
 | `knip` | `prunr check` |
 | `knip --production` | `prunr check --production` |
+| `knip --strict` | `prunr check --strict` ([strict mode](monorepos.md#strict-mode)) |
 | `knip --fix` | `prunr fix` (`--dry-run` to see the changes first) |
 | `knip --fix --format` | `prunr fix --format` (Biome or Prettier, installed in `node_modules`) |
 | `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
 | the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
-| `--workspace` | No equivalent: the whole repository is checked |
+| `--workspace` | `prunr check --workspace <folder>`: the whole repository is analyzed, only that package's findings are shown ([Monorepos](monorepos.md#one-package-at-a-time)) |
 | `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
 | `--cache`, `--watch` | No equivalent |
 | the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr) ([Editors](editors.md)) |

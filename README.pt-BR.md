@@ -97,7 +97,7 @@ em [Configuração](docs/guide/configuration.md).
 
 | Comando | O que faz |
 |---|---|
-| `prunr check` | Lista os achados. `--json` para máquinas, `--github` para anotações no PR, `--sarif` para code scanning, `--codeclimate` para o Code Quality do GitLab, `--markdown` para um comentário de PR, `--since <ref>` para só o que é novo, `--production` para só o que vai para produção, `--include`/`--exclude <tipos>` para escolher os tipos de achado, `--workspace <pasta>` para um pacote de um monorepo, `--summary` para a contagem por tipo e por pacote. |
+| `prunr check` | Lista os achados. `--json` para máquinas, `--github` para anotações no PR, `--sarif` para code scanning, `--codeclimate` para o Code Quality do GitLab, `--markdown` para um comentário de PR, `--since <ref>` para só o que é novo, `--production` para só o que vai para produção, `--strict` para também cobrar de cada pacote de um monorepo as próprias dependências, `--include`/`--exclude <tipos>` para escolher os tipos de achado, `--workspace <pasta>` para um pacote de um monorepo, `--summary` para a contagem por tipo e por pacote. |
 | `prunr fix` | Remove o código morto e as dependências sem uso. `--dry-run` mostra sem mudar nada; `--format` roda o Biome ou o Prettier do projeto no que mudou; `--test-only` remove também o que só os testes usam e lista os imports de teste que quebram; `--include`/`--exclude <tipos>` como no `check`. |
 | `prunr why <alvo>` | Explica um arquivo (a cadeia de imports desde uma entrada), um `arquivo:export` (quem o usa) ou um pacote (os arquivos, scripts e ferramentas que precisam dele). |
 | `prunr init` | Cria um `prunr.json` a partir do `package.json`, e da config do Knip quando houver uma. |
@@ -224,10 +224,11 @@ Vitest, Playwright, Vite...) são lidas como texto, nunca executadas.
 vez, `--since` e anotações no diff para barrar só o que é novo no PR, e um `prunr fix` que apaga
 o código morto e limpa o `package.json`.
 
-**Quando o Knip é a melhor escolha.** Num projeto só em ESM e TypeScript, o Knip tem bem mais
-plugins (o prunr conhece uns 65 frameworks e ferramentas; o Knip, mais de cem) e mais tempo de
-estrada. O prunr vale a pena quando há CommonJS no meio, ou quando a
-velocidade e uma ferramenta só pesam mais.
+**Quando o Knip é a melhor escolha.** Num projeto só em ESM e TypeScript, o Knip tem mais tempo
+de estrada e executa as configurações, então vê o que uma configuração monta com código. O prunr
+cobre todas as ferramentas para as quais o Knip tem plugin, lendo as configurações sem
+executá-las. O prunr vale a pena quando há CommonJS no meio, ou quando a velocidade e uma
+ferramenta só pesam mais.
 
 ## Contribuindo
 

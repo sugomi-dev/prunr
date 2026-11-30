@@ -523,7 +523,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -2126,6 +2126,34 @@ fn the_structured_reports_list_stale_baseline_entries_too() {
 }
 
 #[test]
+fn strict_mode_holds_each_package_to_its_own_dependencies() {
+    // Hoisting makes it all work in the repository, so without `--strict` there is nothing.
+    assert_eq!(check("strict-mode").stdout, "No findings.\n");
+    assert_eq!(
+        prunr("strict-mode", &["check", "--production"]).stdout,
+        "No findings.\n"
+    );
+    // Installed alone, a package has only its own `dependencies` and peers: not the root's, and
+    // what it publishes not its `devDependencies` either (a peer also there is fine; its build
+    // scripts run where they are installed). An import of types only is gone once compiled,
+    // unless the declarations the package publishes have it. A required peer nothing uses is
+    // unused.
+    let run = prunr("strict-mode", &["check", "--strict"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-dependency     graphql (packages/lib)\n\
+         unused-dependency     lodash\n\
+         missing-dependency    packages/app/src/index.js: lodash\n\
+         missing-dependency    packages/lib/src/index.ts: lodash\n\
+         missing-dependency    packages/lib/src/index.ts: zod\n\
+         missing-dependency    packages/lib/types.d.ts: csstype\n\
+         \n\
+         errors: 6, warnings: 0\n"
+    );
+}
+
+#[test]
 fn production_mode_reports_only_what_goes_to_production() {
     let run = check("production-mode");
     assert_eq!(run.code, 1);
@@ -2390,5 +2418,245 @@ fn gatsby_and_eleventy_api_files_pages_templates_data_and_plugins_are_entries() 
     assert_eq!(
         run.stdout,
         "unused-file           src/components/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn bundler_configs_entries_script_arguments_and_plugins_are_read() {
+    let run = check("bundlers");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn css_and_svg_tool_configs_presets_plugins_and_the_uno_css_module_are_read() {
+    let run = check("css-and-assets");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn release_scaffolding_and_i18n_tool_configs_are_used() {
+    let run = check("release-and-scaffolding");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn code_generator_configs_their_plugins_and_generated_artifacts_are_read() {
+    let run = check("code-generators");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn next_intl_next_mdx_tanstack_router_filesystem_routing_react_email_and_remotion_entries() {
+    let run = check("react-frameworks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/video/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn react_native_metro_expo_router_electron_forge_and_electron_vite_entries_and_packages() {
+    let run = check("mobile-and-desktop");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/evite/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn fumadocs_rspress_and_the_astro_integrations_entries_and_packages() {
+    let run = check("docs-sites");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/rspress/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+/// The findings of a fixture whose only dead code is `src/orphan.ts` and `unused-dev`.
+const ONLY_THE_ORPHANS: &str = "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n";
+
+#[test]
+fn cucumber_jasmine_nyc_evalite_and_rstest_tests_setup_files_and_packages_are_read() {
+    let run = check("node-test-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn karma_playwright_ct_web_test_runner_webdriverio_maestro_and_msw_files_are_read() {
+    let run = check("browser-test-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn lost_pixel_ladle_and_react_cosmos_configs_stories_and_fixtures_are_read() {
+    let run = check("component-workshops");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn linter_configs_and_the_plugins_rules_and_presets_they_name_are_used() {
+    let run = check("linters");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn repository_check_configs_and_what_they_name_are_used() {
+    let run = check("repository-checks");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn the_commands_execa_nano_spawn_and_zx_run_from_code_are_read_like_scripts() {
+    let run = check("commands-in-code");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn ci_steps_deploy_commands_and_git_hooks_run_their_commands() {
+    let run = check("ci-and-hooks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+    // What an action runs and what a deploy starts are production code.
+    let run = prunr("ci-and-hooks", &["check", "--production"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn task_runners_run_their_commands_and_package_managers_load_their_hooks() {
+    let run = check("task-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn wrappers_run_their_commands_and_tsx_and_bun_run_tests() {
+    let run = check("script-wrappers");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn cloud_platform_handlers_functions_jobs_and_commands_are_entries() {
+    let run = check("cloud-platforms");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/mastra/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn backend_service_configs_manifests_and_conventions_name_entries_and_packages() {
+    let run = check("backend-services");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/og/lib/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn vite_plugins_read_their_options_in_the_vite_config() {
+    let run = check("vite-plugins");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn auto_imported_components_and_composables_are_used_where_their_names_are() {
+    let run = check("vue-auto-imports");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/components/UnusedCard.vue\n\
+         unused-file           src/composables/unused.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn quasar_qwik_vike_nitro_wxt_solid_and_nuxt_i18n_files_are_entries_by_convention() {
+    let run = check("web-frameworks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/nitro/server/lib/orphan.ts\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_registered_custom_element_is_used_and_stencil_components_are_entries() {
+    let run = check("web-components");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/stencil/src/components/my-button/orphan.ts\n\
+         unused-export         packages/components/src/my-element.ts: unusedHelper\n\
+         unused-dependency     unused-dev\n\
+         \n\
+         errors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn ember_and_marko_files_are_entries_and_svelte_package_maps_its_build_to_src_lib() {
+    let run = check("ember-marko-svelte-package");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/ember-app/app/utils/orphan.js\n\
+         unused-dependency     unused-dev\n\
+         unused-dependency     unused-taglib (packages/marko-app)\n\
+         \n\
+         errors: 3, warnings: 0\n"
     );
 }

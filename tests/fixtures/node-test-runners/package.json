@@ -1,0 +1,28 @@
+{
+  "name": "node-test-runners",
+  "private": true,
+  "scripts": {
+    "features": "cucumber-js --profile ci",
+    "spec": "jasmine",
+    "coverage": "nyc --reporter lcov --silent mocha",
+    "evals": "evalite",
+    "unit": "rstest run"
+  },
+  "devDependencies": {
+    "@babel/register": "^7.0.0",
+    "@cucumber/cucumber": "^11.0.0",
+    "@cucumber/pretty-formatter": "^1.0.0",
+    "@istanbuljs/nyc-config-typescript": "^1.0.0",
+    "@rstest/core": "^0.5.0",
+    "@rstest/coverage-v8": "^0.5.0",
+    "dotenv": "^16.0.0",
+    "evalite": "^0.19.0",
+    "jasmine": "^5.0.0",
+    "jsdom": "^26.0.0",
+    "mocha": "^11.0.0",
+    "nyc": "^17.0.0",
+    "source-map-support": "^0.5.0",
+    "ts-node": "^10.0.0",
+    "unused-dev": "^1.0.0"
+  }
+}

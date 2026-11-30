@@ -1,0 +1,9 @@
+{
+  "name": "mobile",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/camera": "^6.0.0",
+    "@capacitor/haptics": "^6.0.0"
+  }
+}

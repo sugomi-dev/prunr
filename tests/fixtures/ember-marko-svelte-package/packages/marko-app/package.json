@@ -1,0 +1,6 @@
+{
+  "name": "marko-app",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "marko": "^5.37.0", "marko-fancy": "^1.0.0", "unused-taglib": "^1.0.0" }
+}

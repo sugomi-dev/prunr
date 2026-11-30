@@ -1,0 +1,5 @@
+{
+  "name": "payload-app",
+  "private": true,
+  "dependencies": { "payload": "^3.0.0" }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "repository-checks",
+  "private": true,
+  "devDependencies": {
+    "@size-limit/preset-small-lib": "^11.0.0",
+    "commitizen": "^4.0.0",
+    "cz-conventional-changelog": "^3.0.0",
+    "danger": "^12.0.0",
+    "dependency-cruiser": "^16.0.0",
+    "lockfile-lint": "^4.0.0",
+    "npm-package-json-lint": "^8.0.0",
+    "npm-package-json-lint-config-default": "^7.0.0",
+    "size-limit": "^11.0.0",
+    "syncpack": "^13.0.0",
+    "unused-dev": "^1.0.0"
+  },
+  "config": { "commitizen": { "path": "./node_modules/cz-conventional-changelog" } },
+  "size-limit": [{ "path": "src/index.js", "limit": "10 kB" }],
+  "lockfile-lint": { "path": "package-lock.json", "allowedHosts": ["npm"] }
+}

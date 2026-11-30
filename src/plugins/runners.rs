@@ -1,9 +1,9 @@
-//! The test runners configured by their command line and conventions: `node --test`, tap, AVA,
-//! lab, tsd and borp. The folders, files or globs a script passes are test files; without any, the
-//! runner's defaults are.
+//! The test runners configured by their command line and conventions: `node --test`,
+//! `tsx --test`, `bun test`, tap, AVA, lab, tsd, borp, playwright-test and Web Test Runner. The
+//! folders, files or globs a script passes are test files; without any, the runner's defaults are.
 //!
-//! `node --test` needs no package, so this plugin is always enabled; each other runner counts
-//! only when `package.json` declares it.
+//! `node --test` and `bun test` need no package, so this plugin is always enabled; each other
+//! runner counts only when `package.json` declares it.
 
 use super::{Context, Contribution, Plugin};
 
@@ -31,6 +31,26 @@ const RUNNERS: &[Runner] = &[
             "**/test.*",
             "**/test/**",
         ],
+    },
+    Runner {
+        binary: "tsx",
+        package: Some("tsx"),
+        flag: Some("--test"),
+        defaults: &[
+            "**/*.test.*",
+            "**/*-test.*",
+            "**/*_test.*",
+            "**/test-*.*",
+            "**/test.*",
+            "**/test/**",
+        ],
+    },
+    // `bun test`: its subcommand, not a flag.
+    Runner {
+        binary: "bun",
+        package: None,
+        flag: Some("test"),
+        defaults: &["**/*.{test,spec}.*", "**/*_{test,spec}.*"],
     },
     Runner {
         binary: "tap",
@@ -68,6 +88,24 @@ const RUNNERS: &[Runner] = &[
         flag: None,
         defaults: &["test/**/*.test.*"],
     },
+    Runner {
+        binary: "playwright-test",
+        package: Some("playwright-test"),
+        flag: None,
+        defaults: &[],
+    },
+    Runner {
+        binary: "wtr",
+        package: Some("@web/test-runner"),
+        flag: None,
+        defaults: &[],
+    },
+    Runner {
+        binary: "web-test-runner",
+        package: Some("@web/test-runner"),
+        flag: None,
+        defaults: &[],
+    },
 ];
 
 impl Plugin for Runners {
@@ -88,12 +126,17 @@ impl Plugin for Runners {
                 {
                     continue;
                 }
-                for arguments in context.arguments(runner.binary) {
-                    if runner
-                        .flag
-                        .is_some_and(|flag| !arguments.iter().any(|a| a == flag))
-                    {
-                        continue;
+                for mut arguments in context.arguments(runner.binary) {
+                    match runner.flag {
+                        // A subcommand comes first, and is not a path.
+                        Some(command) if !command.starts_with('-') => {
+                            if arguments.first().map(String::as_str) != Some(command) {
+                                continue;
+                            }
+                            arguments.remove(0);
+                        }
+                        Some(flag) if !arguments.iter().any(|a| a == flag) => continue,
+                        _ => {}
                     }
                     contribution.test_arguments(context.root, &arguments, runner.defaults);
                     // lab's assertion library, loaded by name.
@@ -103,6 +146,14 @@ impl Plugin for Runners {
                         && let Some(library) = arguments.get(at + 1)
                     {
                         contribution.reference(library);
+                    }
+                    // Web Test Runner's browser launchers, loaded by name.
+                    if runner.package == Some("@web/test-runner") {
+                        for launcher in ["puppeteer", "playwright"] {
+                            if arguments.iter().any(|a| *a == format!("--{launcher}")) {
+                                contribution.reference(&format!("@web/test-runner-{launcher}"));
+                            }
+                        }
                     }
                 }
             }
@@ -144,11 +195,50 @@ mod tests {
         assert_eq!(found.packages, declared(&["@hapi/code"]));
         let found = setup(dir.path(), &declared(&[]), &json!({}));
         assert!(found.tests.is_empty());
+        let manifest = json!({ "scripts": {
+            "browser": "playwright-test 'browser/*.test.js' --runner mocha",
+            "wtr": "wtr --playwright --browsers firefox && web-test-runner 'b/**/*.test.js' --puppeteer"
+        } });
+        let found = setup(
+            dir.path(),
+            &declared(&["playwright-test", "@web/test-runner"]),
+            &manifest,
+        );
+        assert_eq!(
+            found.tests,
+            strings(&["browser/*.test.js", "b/**/*.test.js"])
+        );
+        assert_eq!(
+            found.packages,
+            declared(&["@web/test-runner-playwright", "@web/test-runner-puppeteer"])
+        );
         let manifest = json!({ "scripts": { "test": "xo && tsd" } });
         let found = setup(dir.path(), &declared(&["tsd"]), &manifest);
         assert_eq!(
             found.tests,
             strings(&["test-d/**", "**/*.test-d.*", "index.test-d.*"])
+        );
+    }
+
+    #[test]
+    fn tsx_runs_tests_with_its_flag_and_bun_with_its_subcommand() {
+        let dir = project(&[]);
+        std::fs::create_dir_all(dir.path().join("test")).unwrap();
+        let manifest = json!({ "scripts": {
+            "a": "tsx --test 'src/**/*.test.ts'",
+            "b": "tsx src/main.ts && bun run test",
+            "c": "bun test",
+            "d": "bun test ./test"
+        } });
+        let found = setup(dir.path(), &declared(&["tsx"]), &manifest);
+        assert_eq!(
+            found.tests,
+            strings(&[
+                "src/**/*.test.ts",
+                "**/*.{test,spec}.*",
+                "**/*_{test,spec}.*",
+                "test/**",
+            ])
         );
     }
 }

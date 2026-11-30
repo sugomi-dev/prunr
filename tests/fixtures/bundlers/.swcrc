@@ -1,0 +1,7 @@
+{
+  // swc reads comments too
+  "jsc": {
+    "externalHelpers": true,
+    "experimental": { "plugins": [["@swc/plugin-styled-components", {}]] }
+  }
+}

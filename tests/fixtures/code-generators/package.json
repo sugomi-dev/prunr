@@ -1,0 +1,27 @@
+{
+  "name": "code-generators",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsrs -p config/tsconfig.app.json"
+  },
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "./scripts/mapper.js"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.0.0",
+    "@bufbuild/protoc-gen-es": "^2.0.0",
+    "@company/env-types": "^1.0.0",
+    "@hey-api/openapi-ts": "^0.70.0",
+    "babel-plugin-relay": "^20.0.0",
+    "orval": "^7.0.0",
+    "protoc-gen-connect-query": "^2.0.0",
+    "tsrs": "^0.1.0",
+    "unused-dev": "^1.0.0",
+    "vite-plus": "^0.1.0"
+  }
+}

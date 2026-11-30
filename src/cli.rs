@@ -14,7 +14,7 @@ use crate::report;
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
      | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] \
      [--include <kinds>] [--exclude <kinds>] \
-     | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] \
+     | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
      | prunr schema \
      | prunr --version";
@@ -176,6 +176,9 @@ struct FixOptions<'a> {
     dry_run: bool,
     /// Run the project's formatter on the files it changed (`--format`).
     format: bool,
+    /// Also remove what only tests use, and list the imports of the tests it breaks
+    /// (`--test-only`).
+    test_only: bool,
     kinds: Kinds<'a>,
 }
 
@@ -187,6 +190,7 @@ fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
         match *arg {
             "--dry-run" => options.dry_run = true,
             "--format" => options.format = true,
+            "--test-only" => options.test_only = true,
             arg => options.kinds.read(arg, &mut args)?,
         }
     }
@@ -316,6 +320,7 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
     };
     let verb = if dry_run { "would fix" } else { "fixed" };
     let mut fixed_any = false;
+    let mut broken = BTreeSet::new();
     for _ in 0..FIX_ROUNDS {
         let (project, mut findings) = analyze(root, &config)?;
         findings.retain(reported(
@@ -324,14 +329,18 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
             project.matching(&config.ignored_files())?,
         ));
         let fresh = baseline::diff(findings, &known).fresh;
-        let plan = crate::fix::plan(&project, &fresh);
+        let plan = crate::fix::plan(&project, &fresh, options.test_only);
         if plan.fixed.is_empty() {
             break;
         }
         for finding in &plan.fixed {
             let _ = writeln!(out, "{verb} {}", report::line(finding));
         }
+        if options.test_only {
+            broken.extend(crate::fix::broken(&project, &plan));
+        }
         if dry_run {
+            review(out, "the imports they would lose", &broken);
             return Ok(0);
         }
         for file in &plan.delete {
@@ -357,6 +366,7 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
             .collect();
         crate::format::run("node", formatter, root, &files)?;
     }
+    review(out, "the imports they lost", &broken);
     if fixed_any {
         let _ = writeln!(out);
     }
@@ -370,6 +380,17 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
     let text = report::human(&diff.fresh, &diff.stale, &config.rules);
     let _ = out.write_all(text.as_bytes());
     Ok(u8::from(fails(&diff, &config)))
+}
+
+/// The imports of tests that `prunr fix --test-only` breaks, for whoever reviews the fix.
+fn review(out: &mut impl Write, title: &str, broken: &BTreeSet<String>) {
+    if broken.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "\ntests to review, {title}:");
+    for import in broken {
+        let _ = writeln!(out, "  {import}");
+    }
 }
 
 /// The result of changing the file at `path`, with the path in the error.

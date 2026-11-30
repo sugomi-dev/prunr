@@ -523,7 +523,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -1209,7 +1209,10 @@ fn fix_test_only_removes_what_only_tests_use_and_lists_the_imports_it_breaks() {
     ];
     let plain = run_in(root, &["fix"]);
     assert_eq!(plain.code, 1);
-    assert!(root.join("src/shutdown.js").exists(), "only with --test-only");
+    assert!(
+        root.join("src/shutdown.js").exists(),
+        "only with --test-only"
+    );
     assert_eq!(
         plain.stdout,
         "unused-file           src/shutdown.js (only tests use it)\n\
@@ -1240,7 +1243,10 @@ fn fix_test_only_removes_what_only_tests_use_and_lists_the_imports_it_breaks() {
          \nerrors: 0, warnings: 1\n"
     );
     assert!(!root.join("src/shutdown.js").exists());
-    assert_eq!(read(root, "src/math.js"), "exports.add = (a, b) => a + b;\n");
+    assert_eq!(
+        read(root, "src/math.js"),
+        "exports.add = (a, b) => a + b;\n"
+    );
     assert_eq!(
         [
             read(root, "test/math.test.js"),

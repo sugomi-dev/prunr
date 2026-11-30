@@ -1,6 +1,7 @@
 //! Angular: the entries are the files `angular.json` names for each project's targets (the
 //! `main` or `browser` of a build, its `server`, the `scripts` it bundles), the specs are tests,
-//! and its builders and polyfills are packages no file imports.
+//! and its builders and polyfills are packages no file imports. The compiled code imports `tslib`
+//! (the CLI compiles with `importHelpers`).
 //!
 //! `angular.json` is JSON: it is read, never run. The components a module or a route uses are
 //! already in the graph: `main.ts` imports them, directly or with `import()`.
@@ -26,7 +27,7 @@ impl Plugin for Angular {
         contribution.tests.push("**/*.spec.ts".into());
         contribution
             .production_packages
-            .extend(["@angular/compiler".to_string(), "rxjs".to_string()]);
+            .extend(["@angular/compiler", "rxjs", "tslib"].map(String::from));
         let Some(workspace) = std::fs::read_to_string(context.root.join("angular.json"))
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())

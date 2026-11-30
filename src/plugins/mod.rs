@@ -14,8 +14,10 @@ mod angular;
 mod astro;
 mod buf;
 mod chartjs_node_canvas;
+mod commitizen;
 mod compile;
 mod content_mapper;
+mod cucumber;
 mod docusaurus;
 mod drizzle;
 mod electron;
@@ -26,31 +28,40 @@ mod filesystem_routing;
 mod fumadocs;
 mod gatsby;
 mod graphql_codegen;
+mod jasmine;
 mod jest;
+mod karma;
 mod knex;
+mod maestro;
 mod mdx;
 mod metro;
 mod mocha;
+mod msw;
 mod nest;
 mod next;
 mod nodemon;
 mod nuxt;
 mod nx;
+mod nyc;
 mod playwright;
+mod playwright_ct;
 mod pm2;
 mod postcss;
 mod preconstruct;
 mod react;
+mod react_cosmos;
 mod react_email;
 mod react_native;
 mod react_router;
 mod relay;
 mod remotion;
 mod rspress;
+mod rstest;
 mod runners;
 mod sentry;
 mod sequelize;
 mod serverless;
+mod size_limit;
 mod static_config;
 mod svelte;
 mod sveltekit;
@@ -65,6 +76,7 @@ mod vite;
 mod vitepress;
 mod vitest;
 mod vue;
+mod webdriver_io;
 
 pub use compile::{Compiled, Compiler};
 pub use static_config::static_config;
@@ -360,6 +372,39 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &fumadocs::Fumadocs,
     &tools::EXPRESSIVE_CODE,
     &tools::LUNARIA,
+    &cucumber::Cucumber,
+    &jasmine::Jasmine,
+    &karma::Karma,
+    &nyc::Nyc,
+    &playwright_ct::PlaywrightCt,
+    &webdriver_io::WebdriverIo,
+    &maestro::Maestro,
+    &msw::Msw,
+    &rstest::Rstest,
+    &react_cosmos::ReactCosmos,
+    &size_limit::SizeLimit,
+    &commitizen::Commitizen,
+    &tools::EVALITE,
+    &tools::WEB_TEST_RUNNER,
+    &tools::LOST_PIXEL,
+    &tools::LADLE,
+    &tools::DANGER,
+    &tools::DEPENDENCY_CRUISER,
+    &tools::CSPELL,
+    &tools::MARKDOWNLINT,
+    &tools::MARKDOWNLINT_CLI2,
+    &tools::MDXLINT,
+    &tools::REMARK,
+    &tools::TEXTLINT,
+    &tools::STYLELINT,
+    &tools::LINTHTML,
+    &tools::EMBER_TEMPLATE_LINT,
+    &tools::LOCKFILE_LINT,
+    &tools::NPM_PACKAGE_JSON_LINT,
+    &tools::SYNCPACK,
+    &tools::XO,
+    &tools::RSLINT,
+    &tools::OXFMT,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -747,7 +792,40 @@ mod tests {
                 "@rspress/core",
                 "fumadocs-mdx",
                 "astro-expressive-code",
-                "@lunariajs/core"
+                "@lunariajs/core",
+                "@cucumber/cucumber",
+                "jasmine",
+                "karma",
+                "nyc",
+                "playwright-ct",
+                "@wdio/cli",
+                "maestro",
+                "msw",
+                "@rstest/core",
+                "react-cosmos",
+                "size-limit",
+                "commitizen",
+                "evalite",
+                "@web/test-runner",
+                "lost-pixel",
+                "@ladle/react",
+                "danger",
+                "dependency-cruiser",
+                "cspell",
+                "markdownlint-cli",
+                "markdownlint-cli2",
+                "mdxlint",
+                "remark-cli",
+                "textlint",
+                "stylelint",
+                "@linthtml/linthtml",
+                "ember-template-lint",
+                "lockfile-lint",
+                "npm-package-json-lint",
+                "syncpack",
+                "xo",
+                "@rslint/core",
+                "oxfmt"
             ]
         );
     }
@@ -795,7 +873,7 @@ mod tests {
     fn without_a_known_package_no_plugin_contributes() {
         let dir = project(&[("jest.config.js", "module.exports = {};")]);
         assert_eq!(
-            setup(dir.path(), &declared(&["jasmine"]), &json!({})),
+            setup(dir.path(), &declared(&["left-pad"]), &json!({})),
             Contribution::default()
         );
     }

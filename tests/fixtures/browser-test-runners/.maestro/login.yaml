@@ -1,0 +1,8 @@
+appId: com.example
+onFlowStart:
+  - runScript: ../maestro-scripts/seed.js
+---
+- launchApp
+- runScript:
+    file: ../maestro-scripts/check.js
+- runFlow: common/logout.yaml

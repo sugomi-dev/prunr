@@ -1,0 +1,6 @@
+appId: com.example
+---
+- repeat:
+    times: 2
+    commands:
+      - runScript: ../../maestro-scripts/tap.js

@@ -2462,3 +2462,41 @@ fn fumadocs_rspress_and_the_astro_integrations_entries_and_packages() {
         "unused-file           packages/rspress/src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
     );
 }
+
+/// The findings of a fixture whose only dead code is `src/orphan.ts` and `unused-dev`.
+const ONLY_THE_ORPHANS: &str = "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n";
+
+#[test]
+fn cucumber_jasmine_nyc_evalite_and_rstest_tests_setup_files_and_packages_are_read() {
+    let run = check("node-test-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn karma_playwright_ct_web_test_runner_webdriverio_maestro_and_msw_files_are_read() {
+    let run = check("browser-test-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn lost_pixel_ladle_and_react_cosmos_configs_stories_and_fixtures_are_read() {
+    let run = check("component-workshops");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn linter_configs_and_the_plugins_rules_and_presets_they_name_are_used() {
+    let run = check("linters");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}
+
+#[test]
+fn repository_check_configs_and_what_they_name_are_used() {
+    let run = check("repository-checks");
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, ONLY_THE_ORPHANS);
+}

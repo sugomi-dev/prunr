@@ -1,0 +1,11 @@
+{
+  "name": "component-workshops",
+  "private": true,
+  "devDependencies": {
+    "@ladle/react": "^5.0.0",
+    "lost-pixel": "^3.0.0",
+    "react-cosmos": "^7.0.0",
+    "react-cosmos-plugin-vite": "^7.0.0",
+    "unused-dev": "^1.0.0"
+  }
+}

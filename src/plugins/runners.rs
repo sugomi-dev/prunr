@@ -1,5 +1,5 @@
 //! The test runners configured by their command line and conventions: `node --test`, tap, AVA,
-//! lab, tsd and borp. The folders, files or globs a script passes are test files; without any, the
+//! lab, tsd, borp, playwright-test and Web Test Runner. The folders, files or globs a script passes are test files; without any, the
 //! runner's defaults are.
 //!
 //! `node --test` needs no package, so this plugin is always enabled; each other runner counts
@@ -68,6 +68,24 @@ const RUNNERS: &[Runner] = &[
         flag: None,
         defaults: &["test/**/*.test.*"],
     },
+    Runner {
+        binary: "playwright-test",
+        package: Some("playwright-test"),
+        flag: None,
+        defaults: &[],
+    },
+    Runner {
+        binary: "wtr",
+        package: Some("@web/test-runner"),
+        flag: None,
+        defaults: &[],
+    },
+    Runner {
+        binary: "web-test-runner",
+        package: Some("@web/test-runner"),
+        flag: None,
+        defaults: &[],
+    },
 ];
 
 impl Plugin for Runners {
@@ -103,6 +121,14 @@ impl Plugin for Runners {
                         && let Some(library) = arguments.get(at + 1)
                     {
                         contribution.reference(library);
+                    }
+                    // Web Test Runner's browser launchers, loaded by name.
+                    if runner.package == Some("@web/test-runner") {
+                        for launcher in ["puppeteer", "playwright"] {
+                            if arguments.iter().any(|a| *a == format!("--{launcher}")) {
+                                contribution.reference(&format!("@web/test-runner-{launcher}"));
+                            }
+                        }
                     }
                 }
             }
@@ -144,6 +170,23 @@ mod tests {
         assert_eq!(found.packages, declared(&["@hapi/code"]));
         let found = setup(dir.path(), &declared(&[]), &json!({}));
         assert!(found.tests.is_empty());
+        let manifest = json!({ "scripts": {
+            "browser": "playwright-test 'browser/*.test.js' --runner mocha",
+            "wtr": "wtr --playwright --browsers firefox && web-test-runner 'b/**/*.test.js' --puppeteer"
+        } });
+        let found = setup(
+            dir.path(),
+            &declared(&["playwright-test", "@web/test-runner"]),
+            &manifest,
+        );
+        assert_eq!(
+            found.tests,
+            strings(&["browser/*.test.js", "b/**/*.test.js"])
+        );
+        assert_eq!(
+            found.packages,
+            declared(&["@web/test-runner-playwright", "@web/test-runner-puppeteer"])
+        );
         let manifest = json!({ "scripts": { "test": "xo && tsd" } });
         let found = setup(dir.path(), &declared(&["tsd"]), &manifest);
         assert_eq!(

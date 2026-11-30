@@ -13,7 +13,9 @@ use serde_json::Value;
 mod angular;
 mod astro;
 mod buf;
+mod bun;
 mod chartjs_node_canvas;
+mod ci;
 mod commitizen;
 mod compile;
 mod content_mapper;
@@ -23,11 +25,13 @@ mod drizzle;
 mod electron;
 mod eleventy;
 mod esbuild;
+mod execa;
 mod expo;
 mod filesystem_routing;
 mod fumadocs;
 mod gatsby;
 mod graphql_codegen;
+mod hooks;
 mod jasmine;
 mod jest;
 mod karma;
@@ -35,7 +39,9 @@ mod knex;
 mod maestro;
 mod mdx;
 mod metro;
+mod mise;
 mod mocha;
+mod moon;
 mod msw;
 mod nest;
 mod next;
@@ -43,11 +49,13 @@ mod nodemon;
 mod nuxt;
 mod nx;
 mod nyc;
+mod package_managers;
 mod playwright;
 mod playwright_ct;
 mod pm2;
 mod postcss;
 mod preconstruct;
+mod railway;
 mod react;
 mod react_cosmos;
 mod react_email;
@@ -67,6 +75,7 @@ mod svelte;
 mod sveltekit;
 mod swc;
 mod tanstack_router;
+mod taskfile;
 mod tools;
 mod typeorm;
 mod typescript;
@@ -77,6 +86,7 @@ mod vitepress;
 mod vitest;
 mod vue;
 mod webdriver_io;
+mod yaml;
 
 pub use compile::{Compiled, Compiler};
 pub use static_config::static_config;
@@ -202,6 +212,12 @@ pub struct Contribution {
     /// that the strings under `key`, in a call of what the library exports, are packages it
     /// loads (`new ChartJSNodeCanvas({ plugins: { modern: ["chartjs-plugin-x"] } })`).
     pub loaded_by_name: Vec<(String, String)>,
+    /// Functions of libraries that run the command the code gives them, as
+    /// `(library, function, binary)`: a call or a tagged template of `function` imported from
+    /// `library` (or a global, when `library` is empty) runs its command (`` $`tsc` ``,
+    /// `execa("tsx", ["x.ts"])`), after `binary` when there is one (`execaNode("x.js")` runs
+    /// `node x.js`). The commands are read like the scripts of `package.json`.
+    pub command_functions: Vec<(String, String, String)>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -405,6 +421,26 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::XO,
     &tools::RSLINT,
     &tools::OXFMT,
+    // scripts, runners and hooks
+    &bun::Bun,
+    &tools::NODE_MODULES_INSPECTOR,
+    &tools::WIREIT,
+    &moon::Moon,
+    &taskfile::Taskfile,
+    &mise::Mise,
+    &package_managers::Pnpm,
+    &package_managers::Yarn,
+    &ci::GithubActions,
+    &ci::Travis,
+    &railway::Railway,
+    &hooks::PreCommit,
+    &hooks::GitHooks,
+    &tools::SIMPLE_GIT_HOOKS,
+    &tools::YORKIE,
+    &tools::NANO_STAGED,
+    &execa::Execa,
+    &execa::NanoSpawn,
+    &execa::Zx,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -519,6 +555,29 @@ impl Contribution {
             static_config(&source, Path::new(name))
         };
         Some(config.unwrap_or_default())
+    }
+
+    /// A module a tool loads (relative to `root`), which can be hidden (`.pnpmfile.cjs`,
+    /// `.githooks/pre-push/check.js`) and so not one of the project's files: recorded as a file
+    /// the tool loads, and what it requires is used too.
+    fn module(&mut self, root: &Path, name: &str) {
+        let Ok(source) = std::fs::read_to_string(root.join(name)) else {
+            return;
+        };
+        self.files.push(format!("./{name}"));
+        let requires = crate::facts::analyze(&source, Path::new(name))
+            .map(|facts| facts.requires)
+            .unwrap_or_default();
+        let folder = Path::new(name).parent().unwrap_or(Path::new(""));
+        for require in requires {
+            let specifier = require.specifier;
+            if specifier.starts_with('.') {
+                self.files
+                    .push(format!("./{}", normalize(&folder.join(&specifier))));
+            } else if !nodejs_built_in_modules::is_nodejs_builtin_module(&specifier) {
+                self.reference(&specifier);
+            }
+        }
     }
 
     /// The first configuration file named `<stem>.<extension>` at `root`, read as [`Self::read`]
@@ -825,7 +884,27 @@ mod tests {
                 "syncpack",
                 "xo",
                 "@rslint/core",
-                "oxfmt"
+                "oxfmt",
+                // scripts, runners and hooks
+                "bun",
+                "node-modules-inspector",
+                "wireit",
+                "@moonrepo/cli",
+                "taskfile",
+                "mise",
+                "pnpm",
+                "yarn",
+                "github-actions",
+                "travis",
+                "railway",
+                "pre-commit",
+                "git-hooks",
+                "simple-git-hooks",
+                "yorkie",
+                "nano-staged",
+                "execa",
+                "nano-spawn",
+                "zx",
             ]
         );
     }

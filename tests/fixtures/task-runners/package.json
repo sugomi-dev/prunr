@@ -1,0 +1,31 @@
+{
+  "name": "task-runners",
+  "private": true,
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "build": "wireit",
+    "gen": "wireit",
+    "start": "node src/index.js"
+  },
+  "wireit": {
+    "build": { "command": "tsc -p .", "files": ["src/**"] },
+    "gen": { "command": "node scripts/wireit-gen.js" }
+  },
+  "pnpm": {
+    "packageExtensions": {
+      "react-redux@1": { "peerDependencies": { "react-dom": "*" } }
+    }
+  },
+  "devDependencies": {
+    "@moonrepo/cli": "^1.0.0",
+    "concurrently": "^9.0.0",
+    "esbuild": "^0.24.0",
+    "react-dom": "^19.0.0",
+    "rimraf": "^6.0.0",
+    "shx": "^0.4.0",
+    "supports-color": "^9.0.0",
+    "typescript": "^5.0.0",
+    "unused-dev": "^1.0.0",
+    "wireit": "^0.14.0"
+  }
+}

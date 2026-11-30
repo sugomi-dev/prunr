@@ -16,8 +16,8 @@ use oxc_ast::ast::{
     ExportDefaultDeclarationKind, ExportFromDeclaration, ExportNamedDeclaration, Expression,
     IdentifierReference, ImportDeclaration, ImportDeclarationSpecifier, ImportExpression,
     MethodDefinitionKind, ObjectPropertyKind, PropertyKey, StaticMemberExpression, TSAccessibility,
-    TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference, TemplateLiteral,
-    UnaryOperator, VariableDeclarator,
+    TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference, TaggedTemplateExpression,
+    TemplateLiteral, UnaryOperator, VariableDeclarator,
 };
 use oxc_ast::{AstKind, Comment};
 use oxc_parser::{ParseOptions, Parser};
@@ -104,6 +104,11 @@ pub struct Facts {
     /// The strings passed to a binding imported from a package (`new C({ plugins: ["x"] })`),
     /// as `(specifier, key, value)`: the key of the property the string is under, or empty.
     pub call_strings: Vec<(String, String, String)>,
+    /// The commands a binding imported from a package (or a global, for a tagged template) may
+    /// run, as `(specifier, local name, command)`: the text of a tagged template up to its first
+    /// expression (`` $`tsc -p .` ``), or a call's first argument, a string, with the strings of
+    /// the array after it (`execa("tsc", ["-p", "."])`). The specifier of a global is empty.
+    pub commands: Vec<(String, String, String)>,
     /// Groups of ESM exports that are the same local binding (`export { a, a as b }`), by
     /// name; `default` is not one.
     pub duplicate_exports: Vec<Vec<String>>,
@@ -263,6 +268,7 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
                 analyzer.package_call(&call.callee, &call.arguments);
             }
             AstKind::NewExpression(new) => analyzer.package_call(&new.callee, &new.arguments),
+            AstKind::TaggedTemplateExpression(tagged) => analyzer.tagged_template(tagged),
             AstKind::VariableDeclarator(declarator) => analyzer.declarator(declarator),
             AstKind::AssignmentExpression(assignment) => analyzer.assignment(node.id(), assignment),
             AstKind::StaticMemberExpression(member) => {
@@ -369,6 +375,26 @@ fn strings_by_key(expression: &Expression, key: &str, found: &mut Vec<(String, S
         }
         _ => {}
     }
+}
+
+/// The command a call's arguments give, if its first is a string: with the strings of the array
+/// after it, its arguments (`("tsc", ["-p", "."])`: `tsc -p .`).
+fn call_command(arguments: &[Argument]) -> Option<String> {
+    let Some(Expression::StringLiteral(first)) = arguments.first()?.as_expression() else {
+        return None;
+    };
+    let mut words = vec![first.value.display().to_string()];
+    if let Some(Expression::ArrayExpression(array)) =
+        arguments.get(1).and_then(|a| a.as_expression())
+    {
+        for element in array.elements.iter().filter_map(|e| e.as_expression()) {
+            match element {
+                Expression::StringLiteral(word) => words.push(word.value.display().to_string()),
+                _ => break,
+            }
+        }
+    }
+    Some(words.join(" "))
 }
 
 /// Methods the language or the platform calls by name: never reported.
@@ -949,6 +975,40 @@ impl<'a> Analyzer<'_, 'a> {
                 .into_iter()
                 .map(|(key, value)| (specifier.clone(), key, value)),
         );
+        if let Some(command) = call_command(arguments) {
+            let name = ident.name.to_string();
+            self.facts.commands.push((specifier, name, command));
+        }
+    }
+
+    /// A tagged template of a binding imported from a package or of a global (`` $`tsc` ``,
+    /// `` $({ cwd })`tsc` ``): the command it may run.
+    fn tagged_template(&mut self, tagged: &TaggedTemplateExpression) {
+        let tag = match &tagged.tag {
+            Expression::CallExpression(call) => &call.callee,
+            tag => tag,
+        };
+        let Expression::Identifier(ident) = tag else {
+            return;
+        };
+        let specifier = match self.symbol_of(ident) {
+            Some(symbol) => match self.imported_from(symbol) {
+                Some(specifier) => specifier,
+                None => return,
+            },
+            None => String::new(),
+        };
+        let text = tagged
+            .quasi
+            .quasis
+            .first()
+            .and_then(|quasi| quasi.value.cooked);
+        let command = text.map(|text| text.display().to_string());
+        let command = command.unwrap_or_default().trim().to_string();
+        if !command.is_empty() {
+            let name = ident.name.to_string();
+            self.facts.commands.push((specifier, name, command));
+        }
     }
 
     /// The specifier a local binding is imported or required from.
@@ -2345,6 +2405,30 @@ mod tests {
         assert!(commonjs.duplicate_exports.is_empty());
         let nested = facts("class X {} module.exports = X; module.exports.X = X;");
         assert!(nested.duplicate_exports.is_empty());
+    }
+
+    #[test]
+    fn the_commands_a_package_or_a_global_tag_may_run_are_known() {
+        let found = facts_at(
+            "index.mjs",
+            "import { $, execa } from 'execa'; import spawn from 'nano-spawn';
+             $`tsc -p .`; $({ cwd })`node ${file} --x`; await $`  `; zx`eslint .`;
+             execa('tsx', ['a.ts', '--b', flag, 'c']); spawn('vite'); execa(command);
+             const local = (x) => x; local`not a command`; a.b`no`; spawn(`x`);",
+        );
+        let command = |specifier: &str, name: &str, command: &str| {
+            (specifier.to_string(), name.to_string(), command.to_string())
+        };
+        assert_eq!(
+            found.commands,
+            [
+                command("execa", "$", "tsc -p ."),
+                command("execa", "$", "node"),
+                command("", "zx", "eslint ."),
+                command("execa", "execa", "tsx a.ts --b"),
+                command("nano-spawn", "spawn", "vite"),
+            ]
+        );
     }
 
     #[test]

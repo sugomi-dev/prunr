@@ -1,0 +1,3 @@
+tasks:
+  shared:
+    script: 'node scripts/moon-shared.js && shx echo done'

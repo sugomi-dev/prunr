@@ -1,0 +1,21 @@
+[tools]
+node = "22"
+
+[tasks]
+hello = { run = "node scripts/mise-inline.js", description = "say hello" }
+short = "node scripts/mise-short.js"
+
+[tasks.build]
+description = "Build"
+run = "node scripts/mise-build.js"
+
+[tasks.multi]
+run = [
+  "node scripts/mise-multi.js",
+  "concurrently --help",
+]
+
+[tasks.long]
+run = """
+node scripts/mise-long.js
+"""

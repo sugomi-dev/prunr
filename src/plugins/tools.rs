@@ -1041,6 +1041,71 @@ pub const OXFMT: Tool = Tool {
     ..BASE
 };
 
+// scripts, runners and hooks
+
+pub const NODE_MODULES_INSPECTOR: Tool = Tool {
+    name: "node-modules-inspector",
+    configs: &[
+        "node-modules-inspector.config.ts",
+        "node-modules-inspector.config.mts",
+        "node-modules-inspector.config.cts",
+        "node-modules-inspector.config.js",
+        "node-modules-inspector.config.mjs",
+        "node-modules-inspector.config.cjs",
+        "node-modules-inspector.config.json",
+    ],
+    ..BASE
+};
+
+pub const WIREIT: Tool = Tool {
+    name: "wireit",
+    manifest_key: "wireit",
+    command_keys: &["command"],
+    ..BASE
+};
+
+pub const SIMPLE_GIT_HOOKS: Tool = Tool {
+    name: "simple-git-hooks",
+    configs: &[
+        ".simple-git-hooks.cjs",
+        ".simple-git-hooks.js",
+        ".simple-git-hooks.mjs",
+        ".simple-git-hooks.json",
+        "simple-git-hooks.cjs",
+        "simple-git-hooks.js",
+        "simple-git-hooks.mjs",
+        "simple-git-hooks.json",
+    ],
+    manifest_key: "simple-git-hooks",
+    command_keys: &["*"],
+    ..BASE
+};
+
+pub const YORKIE: Tool = Tool {
+    name: "yorkie",
+    manifest_key: "gitHooks",
+    command_keys: &["*"],
+    ..BASE
+};
+
+pub const NANO_STAGED: Tool = Tool {
+    name: "nano-staged",
+    configs: &[
+        ".nano-staged.js",
+        ".nano-staged.cjs",
+        ".nano-staged.mjs",
+        ".nano-staged.json",
+        "nano-staged.js",
+        "nano-staged.cjs",
+        "nano-staged.mjs",
+        "nano-staged.json",
+        ".nanostagedrc",
+    ],
+    manifest_key: "nano-staged",
+    command_keys: &["*"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -1082,11 +1147,7 @@ impl Plugin for Tool {
             .extend(self.tests.iter().map(|glob| glob.to_string()));
         for name in self.command_files {
             let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
-            // Not the shebang, comments, or husky 8's `. "$(dirname -- "$0")/_/husky.sh"`.
-            let commands = source.lines().map(str::trim).filter(|line| {
-                !line.is_empty() && !line.starts_with('#') && !line.starts_with(". ")
-            });
-            contribution.scripts.extend(commands.map(str::to_string));
+            contribution.scripts.extend(shell_commands(&source));
         }
         for name in self.configs.iter().filter(|_| !self.line_keys.is_empty()) {
             let source = std::fs::read_to_string(context.root.join(name)).unwrap_or_default();
@@ -1171,6 +1232,16 @@ impl Tool {
             _ => {}
         }
     }
+}
+
+/// The commands of a shell script: its lines but the shebang, comments, and the files it
+/// sources (husky 8's `. "$(dirname -- "$0")/_/husky.sh"`).
+pub(super) fn shell_commands(source: &str) -> Vec<String> {
+    let commands = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(". "));
+    commands.map(str::to_string).collect()
 }
 
 /// The names in a value: a name, a `[name, options]` pair, an object with a `name`

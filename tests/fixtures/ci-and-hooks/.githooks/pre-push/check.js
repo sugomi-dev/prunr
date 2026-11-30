@@ -1,0 +1,1 @@
+require('../../scripts/push-hook');

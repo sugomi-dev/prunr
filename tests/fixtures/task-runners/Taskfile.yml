@@ -1,0 +1,15 @@
+version: '3'
+
+tasks:
+  lint:
+    cmds:
+      - shx ls
+      - cmd: node scripts/task-cmd.js
+      - task: build
+  build:
+    cmd: node scripts/task-build.js
+  release:
+    cmds:
+      - defer: node scripts/task-defer.js
+      - |
+        node scripts/task-block.js

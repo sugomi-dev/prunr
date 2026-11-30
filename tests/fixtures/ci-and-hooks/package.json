@@ -1,0 +1,35 @@
+{
+  "name": "ci-and-hooks",
+  "private": true,
+  "scripts": {
+    "lint": "node scripts/lint.js"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "nano-staged",
+    "commit-msg": "node scripts/commit-msg.js"
+  },
+  "gitHooks": {
+    "pre-push": "node scripts/yorkie-push.js"
+  },
+  "nano-staged": {
+    "*.js": ["node scripts/staged.js"]
+  },
+  "pre-commit": ["lint"],
+  "dependencies": {
+    "@actions/core": "^1.0.0"
+  },
+  "devDependencies": {
+    "git-hooks": "^1.0.0",
+    "nano-staged": "^0.8.0",
+    "pre-commit": "^1.2.0",
+    "publint": "^0.3.0",
+    "railway": "^1.0.0",
+    "rimraf": "^6.0.0",
+    "shx": "^0.4.0",
+    "simple-git-hooks": "^2.0.0",
+    "sort-package-json": "^3.0.0",
+    "unused-dev": "^1.0.0",
+    "wait-on": "^8.0.0",
+    "yorkie": "^2.0.0"
+  }
+}

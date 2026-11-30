@@ -2500,3 +2500,50 @@ fn repository_check_configs_and_what_they_name_are_used() {
     assert_eq!(run.code, 1);
     assert_eq!(run.stdout, ONLY_THE_ORPHANS);
 }
+
+#[test]
+fn the_commands_execa_nano_spawn_and_zx_run_from_code_are_read_like_scripts() {
+    let run = check("commands-in-code");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn ci_steps_deploy_commands_and_git_hooks_run_their_commands() {
+    let run = check("ci-and-hooks");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+    // What an action runs and what a deploy starts are production code.
+    let run = prunr("ci-and-hooks", &["check", "--production"]);
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn task_runners_run_their_commands_and_package_managers_load_their_hooks() {
+    let run = check("task-runners");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn wrappers_run_their_commands_and_tsx_and_bun_run_tests() {
+    let run = check("script-wrappers");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.js\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}

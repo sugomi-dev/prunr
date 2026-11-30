@@ -427,11 +427,18 @@ With `@sentry/nextjs` declared, `sentry.client.config.*`, `sentry.server.config.
 `sentry.edge.config.*`, `instrumentation.*` and `instrumentation-client.*` (also in `src/`) are
 production entries.
 
-## tsx and ts-node
+## tsx, ts-node and other runners
 
-A script that runs a file with `tsx`, `ts-node` (and `ts-node-esm`, `ts-node-dev`), or with
-`node --import tsx`/`node -r ts-node/register`, makes the file an entry and the package used, like
-`node` does (see [Configuration](configuration.md#the-scripts-of-packagejson)).
+A script that runs a file with `tsx` (also `tsx watch`), `ts-node` (and `ts-node-esm`,
+`ts-node-script`, `ts-node-transpile-only`, `ts-node-cwd`, `ts-node-dev`/`tsnd`), `vite-node`,
+`oxnode` (`@oxc-node/cli`), `zx` or `bun`, or with `node --import tsx`/`node -r ts-node/register`,
+makes the file an entry and the package used, like `node` does (see
+[Configuration](configuration.md#the-scripts-of-packagejson)).
+
+`tsx --test` runs tests like `node --test`, with the same defaults, and `bun test` runs the paths
+it gets, or by default `*.test.*`, `*.spec.*`, `*_test.*` and `*_spec.*`. The `preload` of
+`bunfig.toml` (also under `[test]`) is loaded: a project file is test code, a package counts as
+used.
 
 ## chartjs-node-canvas
 
@@ -578,3 +585,71 @@ script that runs it, and so do the packages the config names (a JavaScript confi
 - **Commitizen:** the `path` of `.czrc`, `.cz.json` or the `config.commitizen` key of
   `package.json` is the adapter: a package (also `./node_modules/cz-conventional-changelog`, as
   `commitizen init` writes it) or a project file.
+
+## Command wrappers
+
+A wrapper runs the command after its options, and that command is read like the rest of the
+script: `cross-env A=1 node x.js`, `env -u DEBUG node x.js`, `dotenv -e .env node x.js` (with or
+without `--`), `env-cmd -f .env node x.js` and `retry -n 3 -- node x.js` (`retry-cli`). The
+arguments with spaces of `start-server-and-test` (and `server-test`, `start-test`), of
+`env-cmd --use-shell` and of `glob -c` are commands too:
+`start-server-and-test 'node server.js' 3000 'jest'` runs `server.js` and uses `jest`.
+
+## Task runners and package managers
+
+Their commands are read like the `scripts` of `package.json`: the binaries they run count as
+used, and the files they run are entries.
+
+- **Wireit:** the `command` of each script in the `wireit` key of `package.json`.
+- **moonrepo** (`@moonrepo/cli`): the `command` (a string or a list of words) and the `script` of
+  the tasks in `moon.yml`, `.moon/tasks.yml` and `.moon/tasks/*.yml`. With one of them, the
+  package counts as used.
+- **Taskfile:** the `cmds`, `cmd` and `defer` of the tasks in `Taskfile.yml` (and `taskfile.yml`,
+  `.yaml`, `.dist.yml`...). A `task:` item calls another task.
+- **mise:** the `run` (and `run_windows`) of the tasks in `mise.toml`, `.mise.toml`, their
+  variants (`mise.local.toml`...) and those in `mise/`, `.mise/` and `.config/`, in `[tasks.x]`
+  tables or as `[tasks]` entries. A command with a template (`{{arg(name="x")}}`) is left out.
+- **node-modules-inspector:** with `node-modules-inspector.config.*`, the config is a tool file and
+  the package counts as used.
+- **pnpm:** `.pnpmfile.cjs` (or `.mjs`) is loaded: what it requires counts as used. The packages
+  in the `peerDependencies` of `packageExtensions` (in the `pnpm` key of `package.json` or in
+  `pnpm-workspace.yaml`) count as used.
+- **Yarn:** `yarn.config.cjs` is loaded, and so are the `yarnPath` and the `plugins` of
+  `.yarnrc.yml`; the `peerDependencies` of its `packageExtensions` count as used.
+
+## CI and deploys
+
+The commands of CI steps and of deploys are read like scripts too:
+
+- **GitHub Actions:** each `run` of `.github/workflows/*.yml` and of the actions in the repository
+  (`action.yml` at the root, `.github/**/action.yml`), also a multi-line `run: |`. The files a
+  JavaScript action runs (`runs.main`, `pre` and `post`) are production entries; one in a build
+  folder (`dist/index.js`) is looked up in the sources.
+- **Travis CI:** the commands of the phases of `.travis.yml` (`before_install`, `install`,
+  `before_script`, `script`, `after_success`, `before_deploy`...).
+- **Railway:** the `buildCommand`, `startCommand` and `preDeployCommand` of `railway.json` or
+  `railway.toml`, and the `build`, `start` and `preDeploy` of the services of
+  `.railway/railway.ts` (tool code). The file a start command runs is a production entry.
+
+## Git hooks
+
+The commands of the hooks are read like scripts:
+
+- **simple-git-hooks:** the `simple-git-hooks` key of `package.json` or `.simple-git-hooks.*`
+  (`simple-git-hooks.*`).
+- **yorkie:** the `gitHooks` key of `package.json`.
+- **nano-staged:** the `nano-staged` key of `package.json`, `.nano-staged.*`, `nano-staged.*` or
+  `.nanostagedrc`.
+- **git-hooks:** the files in `.githooks/<hook>/`: a shell script's commands, and a JavaScript one
+  is loaded. The package counts as used, since it installs itself.
+- **pre-commit** (and `@fastify/pre-commit`): it runs scripts of `package.json` and installs
+  itself, so the package counts as used.
+
+## execa, nano-spawn and zx
+
+The commands the code runs through these libraries are read like scripts: the
+`` $`tsc -p .` `` tagged templates of `execa` and `zx` (up to the first `${}`), the calls
+`execa("tsx", ["x.ts"])`, `execaCommand("tsx x.ts")`, `execaNode("x.js")` (which runs `node`) and
+nano-spawn's `spawn("tsx", ["x.ts"])` (a string, then a list of strings). With `zx` declared, the
+global `$` of a script `zx` runs counts too. The binaries count as used and the files they run
+are production entries.

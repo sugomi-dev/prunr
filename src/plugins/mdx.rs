@@ -16,6 +16,9 @@ const COMPILERS: &[&str] = &[
     "@mdx-js/esbuild",
     "@next/mdx",
     "@astrojs/mdx",
+    "fumadocs-mdx",
+    "@rspress/core",
+    "rspress",
 ];
 
 impl Plugin for Mdx {

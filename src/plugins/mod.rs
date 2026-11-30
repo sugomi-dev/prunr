@@ -20,6 +20,7 @@ mod electron;
 mod eleventy;
 mod expo;
 mod filesystem_routing;
+mod fumadocs;
 mod gatsby;
 mod graphql_codegen;
 mod jest;
@@ -40,6 +41,7 @@ mod react_email;
 mod react_native;
 mod react_router;
 mod remotion;
+mod rspress;
 mod runners;
 mod sentry;
 mod sequelize;
@@ -315,6 +317,10 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &react_native::ReactNative,
     &metro::Metro,
     &electron::ElectronForge,
+    &rspress::Rspress,
+    &fumadocs::Fumadocs,
+    &tools::EXPRESSIVE_CODE,
+    &tools::LUNARIA,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -656,7 +662,11 @@ mod tests {
                 "remotion",
                 "react-native",
                 "metro",
-                "@electron-forge/cli"
+                "@electron-forge/cli",
+                "@rspress/core",
+                "fumadocs-mdx",
+                "astro-expressive-code",
+                "@lunariajs/core"
             ]
         );
     }

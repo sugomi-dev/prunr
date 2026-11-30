@@ -456,6 +456,26 @@ pub const RELEASE_IT: Tool = Tool {
     ..BASE
 };
 
+// React, mobile, Astro and documentation sites
+
+pub const EXPRESSIVE_CODE: Tool = Tool {
+    name: "astro-expressive-code",
+    configs: &[
+        "ec.config.mjs",
+        "ec.config.js",
+        "ec.config.cjs",
+        "ec.config.ts",
+    ],
+    ..BASE
+};
+
+pub const LUNARIA: Tool = Tool {
+    name: "@lunariajs/core",
+    configs: &["lunaria.config.json"],
+    entry_keys: &["location", "renderer", "customCss", "inline"],
+    ..BASE
+};
+
 impl Tool {
     fn configured(&self, context: &Context) -> bool {
         !context.manifest[self.manifest_key].is_null()
@@ -922,5 +942,33 @@ mod tests {
         let dir = project(&[]);
         let found = setup(dir.path(), &declared(&["eslint"]), &json!({}));
         assert!(found.packages.is_empty());
+    }
+
+    #[test]
+    fn expressive_code_and_the_files_lunaria_tracks_are_used() {
+        let dir = project(&[
+            ("ec.config.mjs", "export default {};"),
+            (
+                "lunaria.config.json",
+                r#"{ "files": [{ "location": "src/content/**/*.md" }], "renderer": "./lunaria/renderer",
+                     "dashboard": { "customCss": ["./a.css"], "favicon": { "inline": "./icon.svg" } } }"#,
+            ),
+        ]);
+        let found = setup(dir.path(), &declared(&[]), &json!({}));
+        assert_eq!(
+            found.production,
+            strings(&[
+                "src/content/**/*.md",
+                "lunaria/renderer",
+                "lunaria/renderer.*",
+                "a.css",
+                "icon.svg",
+            ])
+        );
+        assert_eq!(found.files, strings(&["./ec.config.mjs"]));
+        assert_eq!(
+            found.packages,
+            declared(&["@lunariajs/core", "astro-expressive-code"])
+        );
     }
 }

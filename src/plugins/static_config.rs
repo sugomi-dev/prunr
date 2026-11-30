@@ -501,12 +501,13 @@ mod tests {
             import make, { Named as Other } from "m";
             import * as all from "m";
             import { unrelated } from "n";
-            const { A, B: C, ...rest } = require("m"), plain = require("m"), no = require("n");
+            const { A, B: C, G: { H }, ...rest } = require("m"), plain = require("m"), no = require("n");
             const [D] = require("m");
             const other = require(), dynamic = require(name);
             let unset;
             const configured = make({ a: 1 });
-            export default unrelated({ plugins: [Other({ b: 2 }), [all()], { c: new A({ d: 3 }) }] });
+            export default unrelated({ plugins: [Other({ b: 2 }), [all()], { ...spread, c: new A({ d: 3 }) }] });
+            H({ ignored: true });
             module.exports = new C({ e: 4 }, extra);
             plain(...spread);
             require("m")({ f: 5 })(nested({ g: 6 }));

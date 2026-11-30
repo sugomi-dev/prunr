@@ -44,6 +44,11 @@ pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
                 symbol,
                 test_only: false,
             }
+            | Finding::UnusedType {
+                file,
+                symbol,
+                test_only: false,
+            }
             | Finding::UnusedEnumMember {
                 file,
                 symbol,
@@ -55,7 +60,13 @@ pub fn plan(project: &Project, findings: &[Finding]) -> Plan {
                 test_only: false,
             } => {
                 let path: Vec<String> = symbol.split('.').map(str::to_string).collect();
-                if let Some(removal) = project.files[file].facts.export_removals.get(&path) {
+                let facts = &project.files[file].facts;
+                // Its own file uses it: removing the export would remove what that file uses.
+                let internal = facts
+                    .exports
+                    .iter()
+                    .any(|export| export.path == path && export.used_internally);
+                if let Some(removal) = facts.export_removals.get(&path).filter(|_| !internal) {
                     removals
                         .entry(file)
                         .or_default()

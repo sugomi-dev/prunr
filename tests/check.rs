@@ -30,6 +30,172 @@ fn check(fixture: &str) -> Run {
 }
 
 #[test]
+fn rules_turn_findings_off_or_change_their_severity_and_ignored_files_are_not_reported() {
+    let run = check("rules-and-ignore");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/a.js: unusedA\n\
+         circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\
+         unresolved-require    src/index.js: require(process.env.PLUGIN)\n\
+         \nerrors: 2, warnings: 1\n"
+    );
+}
+
+#[test]
+fn include_and_exclude_pick_the_kinds_of_findings() {
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--include", "unused-export,circular-import"],
+    );
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/a.js: unusedA\n\
+         circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\
+         \nerrors: 1, warnings: 1\n"
+    );
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--exclude", "unused-export,unresolved-require"],
+    );
+    assert_eq!(run.code, 0);
+    assert_eq!(
+        run.stdout,
+        "circular-import       src/a.js -> src/b.js -> src/a.js (warning)\n\nerrors: 0, warnings: 1\n"
+    );
+    let run = prunr(
+        "rules-and-ignore",
+        &["check", "--include", "unused-exports"],
+    );
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: unknown kind of finding `unused-exports`\n"
+    );
+}
+
+#[test]
+fn an_unused_type_or_interface_is_an_unused_type() {
+    let run = check("unused-types");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.ts: dead\n\
+         unused-type           src/lib.ts: Dead\n\
+         unused-type           src/lib.ts: Shape\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn lsp_serves_an_editor_on_stdio_until_it_exits() {
+    use std::io::Write;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/require-static");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_prunr"))
+        .arg("lsp")
+        .current_dir(&dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for message in [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+        r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#,
+        r#"{"jsonrpc":"2.0","method":"exit"}"#,
+    ] {
+        write!(stdin, "Content-Length: {}\r\n\r\n{message}", message.len()).unwrap();
+    }
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains(r#""textDocumentSync""#), "{stdout}");
+    assert!(
+        stdout.contains("textDocument/publishDiagnostics"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("lib/unused.js"), "{stdout}");
+}
+
+#[test]
+fn a_pnpm_catalog_entry_no_package_json_names_is_unused() {
+    let run = check("pnpm-catalog");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-catalog-entry  lodash\n\
+         unused-catalog-entry  react (catalog legacy)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    let run = prunr("pnpm-catalog", &["check", "--github"]);
+    assert!(
+        run.stdout
+            .contains("::error file=pnpm-workspace.yaml,line=6,title=unused-catalog-entry::lodash"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn exports_used_only_in_their_file_are_reported_when_the_config_asks_and_never_fixed() {
+    let run = check("exports-used-in-file");
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.mjs: local\n\nerrors: 1, warnings: 0\n"
+    );
+    let dir = copy_tree("exports-used-in-file");
+    let run = run_in(dir.path(), &["fix"]);
+    assert_eq!(
+        run.stdout,
+        "unused-export         src/lib.mjs: local\n\nerrors: 1, warnings: 0\n"
+    );
+    assert_eq!(
+        read(dir.path(), "src/lib.mjs"),
+        "export const used = 1;\nexport const local = 2;\nconsole.log(local);\n"
+    );
+}
+
+#[test]
+fn production_code_that_imports_an_optional_peer_dependency_is_warned() {
+    let run = check("optional-peers");
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "optional-peer-import  src/index.js: pg, an optional peer dependency (warning)\n\
+         \nerrors: 0, warnings: 1\n"
+    );
+}
+
+#[test]
+fn a_workspace_has_its_own_entries_ignored_files_and_ignored_dependencies() {
+    let run = check("workspace-config");
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/a/src/dead.js\n\
+         unused-dependency     chalk (packages/a)\n\
+         unused-dependency     left-pad (packages/b)\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+    let dir = copy_tree("workspace-config");
+    std::fs::write(
+        dir.path().join("prunr.json"),
+        r#"{ "entries": { "production": [] }, "workspaces": { "packages/c": {} } }"#,
+    )
+    .unwrap();
+    let run = run_in(dir.path(), &["check"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: unknown workspace `packages/c` in prunr.json\n"
+    );
+}
+
+#[test]
 fn a_file_no_entry_reaches_is_unused() {
     let run = check("require-static");
     assert_eq!(run.code, 1);
@@ -343,12 +509,14 @@ fn an_unknown_command_is_a_usage_error() {
         &["check", "--json", "--github"],
         &["check", "--since"],
         &["fix", "--nope"],
+        &["check", "--include"],
+        &["fix", "--exclude"],
     ] {
         let run = prunr("clean", args);
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] | prunr fix [--dry-run] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -434,17 +602,20 @@ fn init_translates_a_knip_config_and_says_what_it_left_out() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("knip.json"),
-        r#"{ "entry": ["index.js"], "ignore": ["dist/**"] }"#,
+        r#"{ "entry": ["index.js"], "ignore": ["gen/**"], "project": ["**"] }"#,
     )
     .unwrap();
     std::fs::write(dir.path().join("index.js"), "").unwrap();
+    std::fs::create_dir(dir.path().join("gen")).unwrap();
+    std::fs::write(dir.path().join("gen/stub.js"), "").unwrap();
     let run = run_in(dir.path(), &["init"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert_eq!(
         run.stdout,
         "created prunr.json from knip.json\n\
-         not translated (no equivalent in prunr): ignore\n"
+         not translated (no equivalent in prunr): project\n"
     );
+    assert_eq!(run_in(dir.path(), &["check"]).stdout, "No findings.\n");
 }
 
 #[test]
@@ -630,9 +801,9 @@ fn a_typescript_project_is_read_like_the_compiler_resolves_it() {
         run.stdout,
         "unused-export         src/format.ts: unusedFormat\n\
          unused-export         src/math.ts: sub\n\
-         unused-export         src/types.ts: Unused\n\
          unused-export         src/ui/button.tsx: IconButton\n\
          unused-export         src/ui/card.tsx: Card\n\
+         unused-type           src/types.ts: Unused\n\
          unused-dependency     @types/express\n\
          \n\
          errors: 6, warnings: 0\n"
@@ -1016,6 +1187,108 @@ fn fix_dry_run_says_what_it_would_do_and_changes_nothing() {
     );
     assert_eq!(read(dir.path(), "src/index.js"), before);
     assert!(dir.path().join("src/dead.js").exists());
+}
+
+#[test]
+fn fix_fixes_only_the_kinds_picked_and_leaves_ignored_files_and_rules_off_alone() {
+    let dir = copy_tree("fix");
+    let run = run_in(
+        dir.path(),
+        &["fix", "--include", "unused-dependency,misplaced-dependency"],
+    );
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-dependency     left-pad\n\
+         fixed misplaced-dependency  supertest: only tests use it, move it to devDependencies\n\
+         \nNo findings.\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    std::fs::write(
+        dir.path().join("prunr.json"),
+        r#"{ "entries": { "production": ["src/index.js"], "test": ["test/**"] },
+             "ignore": ["src/dead.js"], "rules": { "unused-import": "off" } }"#,
+    )
+    .unwrap();
+    let before = read(dir.path(), "src/index.js");
+    let run = run_in(
+        dir.path(),
+        &["fix", "--exclude", "unused-export,unused-ignore"],
+    );
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        run.stdout,
+        "fixed unused-file           src/only-dead.js\n\nNo findings.\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    assert_eq!(read(dir.path(), "src/index.js"), before);
+    let run = run_in(dir.path(), &["fix", "--include", "nope"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: unknown kind of finding `nope`\n");
+}
+
+/// Installs a fake package in `dir` whose `bin` is a Node.js script with `source`.
+fn fake_package(dir: &Path, package: &str, bin: &str, source: &str) {
+    let folder = dir.join("node_modules").join(package);
+    std::fs::create_dir_all(folder.join(bin).parent().unwrap()).unwrap();
+    std::fs::write(folder.join(bin), source).unwrap();
+    let manifest = match package {
+        "prettier" => format!(r#"{{ "bin": {{ "prettier": "{bin}" }} }}"#),
+        _ => format!(r#"{{ "bin": "{bin}" }}"#),
+    };
+    std::fs::write(folder.join("package.json"), manifest).unwrap();
+}
+
+#[test]
+fn fix_format_runs_the_installed_formatter_on_the_files_it_changed() {
+    let dir = copy_tree("fix");
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(
+        run.stderr,
+        "error: --format needs Biome or Prettier installed in node_modules\n"
+    );
+    assert!(dir.path().join("src/dead.js").exists());
+    let log =
+        "require('fs').appendFileSync('formatted.log', process.argv.slice(2).join(' ') + '\\n');";
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert_eq!(
+        read(dir.path(), "formatted.log"),
+        "--write package.json src/greet.mjs src/index.js src/math.js\n"
+    );
+
+    let dir = copy_tree("fix");
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
+    fake_package(dir.path(), "@biomejs/biome", "bin/biome", log);
+    run_in(
+        dir.path(),
+        &["fix", "--format", "--include", "unused-dependency"],
+    );
+    assert_eq!(
+        read(dir.path(), "formatted.log"),
+        "format --write package.json\n"
+    );
+
+    let dir = copy_tree("fix");
+    fake_package(dir.path(), "prettier", "bin/prettier.cjs", log);
+    let output = Command::new(env!("CARGO_BIN_EXE_prunr"))
+        .args(["fix", "--format"])
+        .current_dir(dir.path())
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.starts_with("error: cannot run node: "), "{stderr}");
+
+    let dir = copy_tree("fix");
+    let fail = "process.stderr.write('cannot format'); process.exit(3);";
+    fake_package(dir.path(), "@biomejs/biome", "bin/biome", fail);
+    let run = run_in(dir.path(), &["fix", "--format"]);
+    assert_eq!(run.code, 2);
+    assert_eq!(run.stderr, "error: @biomejs/biome failed: cannot format\n");
 }
 
 #[test]
@@ -1798,6 +2071,26 @@ fn nuxt_pages_components_composables_and_aliases_are_part_of_the_graph() {
 #[test]
 fn storybook_cypress_husky_lint_staged_tailwind_prisma_and_bundlers_are_read() {
     let run = check("more-tool-configs");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn biome_oxlint_stryker_c8_typedoc_release_tools_rspack_rsbuild_wrangler_and_lefthook_are_read() {
+    let run = check("release-and-quality-tools");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/orphan.ts\nunused-dependency     unused-dev\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
+fn angular_workspace_entries_polyfills_builders_and_karma_are_read() {
+    let run = check("angular");
     assert_eq!(run.code, 1);
     assert_eq!(
         run.stdout,

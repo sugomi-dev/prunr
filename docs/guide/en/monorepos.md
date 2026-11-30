@@ -1,0 +1,52 @@
+# Monorepos
+
+In a repository with several packages, prunr builds a single graph and checks the dependencies of
+each package. It finds the packages through each tool's declaration, adding up what it finds:
+
+| Tool | Where it declares the packages |
+|---|---|
+| npm, yarn, bun | `workspaces` of the root `package.json` (a list or `{ "packages": [...] }`) |
+| pnpm | `packages` of `pnpm-workspace.yaml`, with `!` exclusions |
+| lerna | `packages` of `lerna.json` |
+| rush | `projects[].projectFolder` of `rush.json` (accepts comments) |
+| nx | the folders with a `project.json` |
+| turbo | uses the package manager's workspaces |
+
+- An import of another package of the repository by name (`@app/shared`, `@app/shared/x`)
+  becomes an edge to its files, even without `node_modules`: through `exports`, `main` or
+  `module`, or through the source (`src/index`) when they point to a build that does not exist.
+  The importer must declare the package (`workspace:*` works), with two exceptions: a package
+  that imports itself by name, and the files of the root package (integration tests, development
+  scripts), because the root is not published and the package manager links the repository's
+  packages into it.
+- Each package's dependencies are checked in it: `unused-dependency` and `misplaced-dependency`
+  name the package (`left-pad (packages/shared)`), and `prunr fix` edits its `package.json`. What
+  the root `package.json` declares applies to every package (hoisted dependencies and tools), and
+  counts as used by any file or script in the repository, except those of a package that declares
+  the same dependency: there, what installs it is that package's declaration, and the root's is
+  left over. A root `@types/x` still applies to the `x` a package declares.
+- Each package's scripts and [frameworks](frameworks.md) are read in its directory.
+- The entries of a published package (without `"private": true`), each subpath of `exports`, are
+  its interface: their exports are not reported. This also applies to the root package. The entry
+  of a private package is checked against the real uses from the other packages.
+
+## Options per package
+
+Each package can have its own options in the `workspaces` key of the root `prunr.json`, by its
+folder, with paths relative to it:
+
+```json
+{
+  "entries": { "production": [] },
+  "workspaces": {
+    "packages/api": {
+      "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
+      "ignore": ["src/gen/**"],
+      "dependencies": { "ignore": ["pg-native"] }
+    }
+  }
+}
+```
+
+The ignored dependencies of a package apply only in it: those in the root's `dependencies.ignore`
+apply in all of them.

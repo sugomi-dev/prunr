@@ -7,6 +7,7 @@ todas as verificações sobre esse mesmo grafo.
 |---|---|
 | `unused-file` | Nenhuma entrada de produção alcança o arquivo. Se só os testes o alcançam, a linha diz `(only tests use it)`: apague-o junto com os testes. |
 | `unused-export` | Nenhum arquivo de produção usa o export, nem o próprio arquivo onde ele está. Métodos estáticos de uma classe exportada contam como exports (`Invoice.total`). Também marca `(only tests use it)`. |
+| `unused-type` | Um tipo (`type`) ou interface exportado que nenhum arquivo de produção usa, nem o próprio arquivo. Um valor com o mesmo nome (`interface C` junto de `class C`) continua `unused-export`. Também marca `(only tests use it)`. |
 | `unused-enum-member` | Nenhum arquivo de produção lê o membro de um enum exportado (`Color.Blue`), nem o próprio arquivo. Ler o enum inteiro (`Object.values(Color)`, `Color[chave]`, passá-lo adiante) usa todos os membros. Também marca `(only tests use it)`. |
 | `unused-class-member` | Um método público de uma classe exportada (`Cart.legacyTotal`) que nenhum arquivo de produção chama. Sem tipos, a análise é conservadora: qualquer leitura de uma propriedade com o mesmo nome, em qualquer objeto (`cache.clear()`), conta como uso. Ficam de fora os métodos de uma classe que estende ou implementa outra (podem ser chamados pelo que sobrescrevem), os com decorator, os privados e protegidos, o `constructor`, os de nome convencional (`toString`, `toJSON`, `then`...), os de uma classe sem uso (já reportada inteira) ou de uma entrada, e todos os de um pacote publicado: lá, uma classe que o código alcança pode chegar a quem instala o pacote. Também marca `(only tests use it)`. |
 | `duplicate-export` | Dois ou mais exports ESM de um arquivo são o mesmo binding (`export { format, format as formatDate }`): quem importa escolhe um nome, e os outros são interface à toa. `default` junto de um nome (`export default a; export { a }`) não conta, nem os exports de uma entrada (os `GET` e `POST` de uma rota, um apelido de compatibilidade de uma lib) ou de um objeto CommonJS, que costuma ser uma tabela. Um `prunr-ignore-next-line` antes de um dos nomes mantém o apelido. |
@@ -16,6 +17,8 @@ todas as verificações sobre esse mesmo grafo.
 | `misplaced-dependency` | O pacote está em `dependencies`, mas só os testes o importam: ele pertence a `devDependencies`. |
 | `missing-dependency` | O arquivo importa um pacote que nenhum `package.json` acima dele declara: o do pacote, o da raiz, ou um aninhado com dependências próprias (um harness de testes em `tests/smoke/package.json`), como o Node procura em cada pasta acima do arquivo. Os módulos nativos do Node (`fs`, `node:fs`) e do Bun (`bun`, `bun:test`), os especificadores com esquema (`data:...`, `virtual:...`) e os pacotes que o repositório versiona em `node_modules` (um helper em `test/node_modules/`) não contam. |
 | `missing-binary` | Um script do `package.json` roda um binário (`eslint`, `c8`) que só um pacote não declarado fornece: ele está em `node_modules` como dependência de outro pacote, e pode sumir com ele. O comando que nenhum pacote instalado fornece é do sistema (`git`, `docker`) e não conta, nem o que um runner baixa (`npx x`, `pnpm dlx x`). Precisa das dependências instaladas. |
+| `unused-catalog-entry` | Uma entrada do `catalog:` (ou de um catálogo nomeado em `catalogs:`) do `pnpm-workspace.yaml` que nenhum `package.json` do repositório pega com `"catalog:"`, `"catalog:default"` ou `"catalog:<nome>"`, em nenhum campo de dependências. Sai como `lodash`, ou `react (catalog legacy)` num catálogo nomeado, na linha da entrada no `pnpm-workspace.yaml`. O `--production` deixa de fora. |
+| `optional-peer-import` | Aviso: código de produção importa um pacote que o `package.json` declara só como peer opcional (`peerDependenciesMeta`), e não em `dependencies`: quem instala o pacote pode não tê-lo. Sai como `src/index.js: pg, an optional peer dependency`, na linha do import. Um import protegido (`try { require("pg") } catch {}`) também é reportado: desligue com `rules` se for o caso. |
 | `circular-import` | Há um ciclo de `require` ou `import`. Cada grupo de arquivos em ciclo é reportado uma vez, pelo caminho mais curto. Imports só de tipo (`import type`) não contam: somem na compilação. |
 | `unparsed-file` | **Aviso:** um arquivo que o grafo alcança não faz parse (um erro de sintaxe, ou uma sintaxe que o prunr não lê, como Flow). O que ele importa e exporta fica desconhecido, então o resto do grafo pode estar incompleto. Não falha o check. Um arquivo quebrado que nada alcança (uma fixture de teste com erro de propósito) é só `unused-file`. |
 | `unresolved-require` | **Aviso:** um `require` com caminho dinâmico (`require(nome)`), com um padrão que não alcança nenhum arquivo ou que aponta para um arquivo que não existe. Não falha o check. |
@@ -23,6 +26,13 @@ todas as verificações sobre esse mesmo grafo.
 Os arquivos de uma pasta de fixtures de uma pasta de teste (`test/fixtures/`, `__tests__/__fixtures__/`,
 `test/samples/`) são dados que os testes leem: o que eles importam conta como uso, mas nada
 neles é reportado.
+
+Cada tipo de achado tem uma severidade que as `rules` do `prunr.json` mudam (`error`, `warn` ou
+`off`), e o `ignore` deixa de fora os achados de arquivos gerados
+([Configuração](configuration.md)).
+Para uma rodada só, `prunr check --include unused-file,unused-export` reporta só esses tipos e
+`--exclude circular-import` tira um; as duas opções aceitam uma lista separada por vírgulas e
+podem se repetir. Um tipo desconhecido é erro (código `2`).
 
 Teste não mantém código vivo: o que só os testes usam está morto em produção. Um arquivo que
 nem produção nem testes alcançam não gera outros achados nem mantém nada vivo. No JSON, os
@@ -61,7 +71,8 @@ express is used by:
 - `arquivo:export` (com `.` para um método estático, `Money.format`): os arquivos que o usam,
   cada um marcado `production`, `test` ou `unreached`, e `through <arquivo>` quando o uso chega
   por um arquivo que reexporta. Também diz quando o export é de uma entrada (a interface dela)
-  ou usado no próprio arquivo, os dois casos que nunca são reportados.
+  ou usado no próprio arquivo, os dois casos que não são reportados (o segundo, a menos que
+  `exports.reportUsedInFile` esteja ligado).
 - Um pacote: os arquivos que o importam, os scripts que o rodam, as ferramentas e frameworks
   que o carregam e os pacotes que o exigem como peer. Um `@types/x` fica enquanto `x` é usado.
 
@@ -100,7 +111,7 @@ Arquivos `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts` e `.tsx` entram no
 - O `default` importado de um arquivo CommonJS é o `module.exports`, como no Node.
 - `import`, `import type`, `import()` com caminho estático, `import x = require()`, `export`,
   `export default`, `export =` e os métodos estáticos de classes exportadas são lidos como no
-  CommonJS. Tipos, interfaces e enums exportados sem uso são `unused-export`.
+  CommonJS. Tipos e interfaces exportados sem uso são `unused-type`, e enums, `unused-export`.
 - `export { a } from`, `export * from` e `export * as ns from` repassam o uso para o arquivo de
   origem, e o export morto é reportado onde é definido, não no barrel. Os reexports de uma
   entrada de produção contam como usados: são a interface dela.

@@ -73,7 +73,9 @@ de desenvolvimento:
 - imports sem uso, dependências não declaradas, `require` não resolvido, arquivos que não fazem
   parse e comentários de ignorar sem uso só aparecem nos arquivos que a produção alcança;
   ciclos, só quando todos os arquivos do ciclo são de produção;
-- `unused-dependency` só vale para `dependencies`: `devDependencies` não são checadas.
+- `unused-dependency` só vale para `dependencies`: `devDependencies` não são checadas;
+- binários não declarados e entradas sem uso de um catálogo do pnpm ficam de fora: são
+  ferramental.
 
 Combina com os formatos, com `--since` e com o baseline (as entradas do baseline que o modo
 deixa de fora não viram `stale-baseline`).
@@ -90,3 +92,18 @@ atuais nesse arquivo (versione-o). A partir daí:
 
 Cada entrada é identificada pelo tipo, arquivo e símbolo (ou pacote, ou ciclo), sem número de
 linha: mover código não invalida o baseline. No JSON, as entradas obsoletas vêm em `"stale"`.
+
+### Um tipo de achado de cada vez
+
+Outro caminho é ligar os tipos aos poucos. Nas `rules` do `prunr.json`, `"warn"` mostra um tipo
+sem falhar o check, e `"off"` o esconde até chegar a vez dele:
+
+```json
+{
+  "rules": { "unused-export": "warn", "unused-class-member": "off" }
+}
+```
+
+Para um job que vigia só alguns tipos, `prunr check --include unused-file,unused-dependency` (ou
+`--exclude circular-import`) vale para aquela rodada. As entradas do baseline passam pelo mesmo
+filtro: as de um tipo de fora não viram `stale-baseline`.

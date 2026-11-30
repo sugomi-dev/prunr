@@ -1,0 +1,1 @@
+exports.stub = 1;

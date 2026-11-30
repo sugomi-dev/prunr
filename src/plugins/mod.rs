@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+mod angular;
 mod astro;
 mod chartjs_node_canvas;
 mod compile;
@@ -240,6 +241,7 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &nuxt::Nuxt,
     &react_router::ReactRouter,
     &vitepress::VitePress,
+    &angular::Angular,
     &chartjs_node_canvas::ChartJsNodeCanvas,
     &tools::ESLINT,
     &tools::PRETTIER,
@@ -254,6 +256,17 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &tools::TSUP,
     &tools::ROLLUP,
     &tools::WEBPACK,
+    &tools::RSPACK,
+    &tools::RSBUILD,
+    &tools::WRANGLER,
+    &tools::BIOME,
+    &tools::OXLINT,
+    &tools::STRYKER,
+    &tools::C8,
+    &tools::TYPEDOC,
+    &tools::CHANGESETS,
+    &tools::SEMANTIC_RELEASE,
+    &tools::LEFTHOOK,
 ];
 
 /// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
@@ -512,6 +525,7 @@ mod tests {
                 "nuxt",
                 "@react-router/dev",
                 "vitepress",
+                "@angular/core",
                 "chartjs-node-canvas",
                 "eslint",
                 "prettier",
@@ -525,7 +539,18 @@ mod tests {
                 "prisma",
                 "tsup",
                 "rollup",
-                "webpack"
+                "webpack",
+                "@rspack/cli",
+                "@rsbuild/core",
+                "wrangler",
+                "@biomejs/biome",
+                "oxlint",
+                "@stryker-mutator/core",
+                "c8",
+                "typedoc",
+                "@changesets/cli",
+                "semantic-release",
+                "lefthook"
             ]
         );
     }

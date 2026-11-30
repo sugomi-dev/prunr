@@ -46,8 +46,30 @@ struct Knip {
     production: BTreeSet<String>,
     test: BTreeSet<String>,
     ignore: Vec<String>,
+    /// Its `ignore`: the files whose findings are not reported.
+    ignore_files: Vec<String>,
+    rules: serde_json::Map<String, serde_json::Value>,
     left_out: Vec<String>,
 }
+
+/// The kind of finding each Knip issue type is, for its `rules`.
+const KNIP_ISSUES: &[(&str, &str)] = &[
+    ("files", "unused-file"),
+    ("dependencies", "unused-dependency"),
+    ("devDependencies", "unused-dependency"),
+    ("unlisted", "missing-dependency"),
+    ("binaries", "missing-binary"),
+    ("unresolved", "unresolved-require"),
+    ("exports", "unused-export"),
+    ("nsExports", "unused-export"),
+    ("types", "unused-type"),
+    ("nsTypes", "unused-type"),
+    ("enumMembers", "unused-enum-member"),
+    ("classMembers", "unused-class-member"),
+    ("duplicates", "duplicate-export"),
+    ("catalog", "unused-catalog-entry"),
+    ("optionalPeerDependencies", "optional-peer-import"),
+];
 
 /// The Knip config of the project and the file it is in, read without running it.
 fn knip_config(root: &Path) -> Result<Option<(String, serde_json::Value)>, String> {
@@ -112,6 +134,26 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
             "ignoreDependencies" => knip
                 .ignore
                 .extend(crate::plugins::names(value).into_iter().map(str::to_string)),
+            "ignore" => knip.ignore_files.extend(
+                crate::plugins::names(value)
+                    .into_iter()
+                    .map(|pattern| format!("{prefix}{}", pattern.trim_start_matches("./"))),
+            ),
+            "rules" if at.is_empty() => {
+                for (issue, severity) in value.as_object().unwrap_or(&empty) {
+                    let kind = KNIP_ISSUES.iter().find(|(name, _)| name == issue);
+                    let severity = severity
+                        .as_str()
+                        .filter(|s| ["error", "warn", "off"].contains(s));
+                    match (kind, severity) {
+                        // Two issue types of one kind (`types` and `nsTypes`): the first wins.
+                        (Some((_, kind)), Some(severity)) => {
+                            knip.rules.entry(*kind).or_insert(severity.into());
+                        }
+                        _ => knip.left_out.push(format!("rules.{issue}")),
+                    }
+                }
+            }
             "workspaces" if prefix.is_empty() && at.is_empty() => {
                 for (dir, workspace) in value.as_object().unwrap_or(&empty) {
                     let prefix = match dir.as_str() {
@@ -189,6 +231,12 @@ pub fn init(root: &Path) -> Result<Created, String> {
     let mut config = serde_json::json!({ "$schema": SCHEMA_URL, "entries": entries });
     if !knip.ignore.is_empty() {
         config["dependencies"] = serde_json::json!({ "ignore": knip.ignore });
+    }
+    if !knip.ignore_files.is_empty() {
+        config["ignore"] = serde_json::json!(knip.ignore_files);
+    }
+    if !knip.rules.is_empty() {
+        config["rules"] = serde_json::Value::Object(knip.rules);
     }
     let contents = serde_json::to_string_pretty(&config).expect("the config serializes") + "\n";
     std::fs::write(root.join(FILE_NAME), &contents).map_err(|e| e.to_string())?;
@@ -373,7 +421,7 @@ mod tests {
                     "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**"],
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
-                    "rules": { "types": "off" },
+                    "rules": { "types": "off", "dependencies": "warn", "nsTypes": "off", "files": 1, "optionalPeerDependencies": "off" },
                 }"#,
             ),
         ]);
@@ -386,13 +434,19 @@ mod tests {
                     "production": ["scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
                 },
-                "dependencies": { "ignore": ["left-pad"] }
+                "dependencies": { "ignore": ["left-pad"] },
+                "ignore": ["dist/**"],
+                "rules": {
+                    "optional-peer-import": "off",
+                    "unused-dependency": "warn",
+                    "unused-type": "off"
+                }
             })
         );
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            ["entry !src/gen/**", "ignore", "rules"].map(String::from)
+            ["entry !src/gen/**", "rules.files"].map(String::from)
         );
     }
 
@@ -401,7 +455,7 @@ mod tests {
         let dir = project(&[
             (
                 "package.json",
-                r#"{ "knip": { "workspaces": { ".": { "entry": "main.js" }, "packages/a": { "entry": ["cli.js"], "project": ["**"] }, "packages/b": 1 } } }"#,
+                r#"{ "knip": { "workspaces": { ".": { "entry": "main.js" }, "packages/a": { "entry": ["cli.js"], "project": ["**"], "ignore": "gen/**", "rules": {} }, "packages/b": 1 } } }"#,
             ),
             ("main.js", ""),
         ]);
@@ -410,10 +464,18 @@ mod tests {
             written(&dir)["entries"],
             serde_json::json!({ "production": ["main.js", "packages/a/cli.js"] })
         );
+        assert_eq!(
+            written(&dir)["ignore"],
+            serde_json::json!(["packages/a/gen/**"])
+        );
         assert_eq!(created.from.as_deref(), Some("package.json"));
         assert_eq!(
             created.left_out,
-            ["workspaces.packages/a.project"].map(String::from)
+            [
+                "workspaces.packages/a.project",
+                "workspaces.packages/a.rules"
+            ]
+            .map(String::from)
         );
     }
 

@@ -1,0 +1,7 @@
+{
+  "name": "db-adapter",
+  "main": "src/index.js",
+  "peerDependencies": { "pg": "*", "mysql2": "*", "react": "*" },
+  "peerDependenciesMeta": { "pg": { "optional": true }, "mysql2": { "optional": true } },
+  "devDependencies": { "pg": "^8.0.0", "mysql2": "^3.0.0" }
+}

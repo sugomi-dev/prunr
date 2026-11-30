@@ -1,0 +1,11 @@
+packages:
+  - 'packages/*'
+
+catalog:
+  react: ^19.0.0
+  lodash: ^4.17.0 # nobody uses it
+
+catalogs:
+  legacy:
+    react: ^17.0.0
+    'is-odd': ^3.0.0

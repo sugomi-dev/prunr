@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::{Rules, Severity};
 use crate::facts::{Ignore, ReexportKind, Use};
 use crate::project::{FileId, Project, as_commonjs};
 
@@ -23,6 +24,14 @@ pub enum Finding {
     /// No production file uses the export, and neither does its own file. With `test_only`,
     /// tests do.
     UnusedExport {
+        file: FileId,
+        symbol: String,
+        #[serde(rename = "testOnly", default, skip_serializing_if = "is_false")]
+        test_only: bool,
+    },
+    /// An exported type alias or interface that no production file uses, and neither does its
+    /// own file. With `test_only`, tests do.
+    UnusedType {
         file: FileId,
         symbol: String,
         #[serde(rename = "testOnly", default, skip_serializing_if = "is_false")]
@@ -81,8 +90,19 @@ pub enum Finding {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<String>,
     },
+    /// A package a catalog of `pnpm-workspace.yaml` gives a version that no `package.json`
+    /// takes with `catalog:`.
+    UnusedCatalogEntry {
+        package: String,
+        /// The named catalog; none for the default one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        catalog: Option<String>,
+    },
     /// Required, but declared in no dependency field of `package.json`.
     MissingDependency { file: FileId, package: String },
+    /// Production code requires a package its `package.json` declares only as an optional peer
+    /// dependency: whoever installs the package may not have it. A warning.
+    OptionalPeerImport { file: FileId, package: String },
     /// A cycle, from its first file back to it.
     CircularImport { cycle: Vec<FileId> },
     /// A require the graph cannot follow. A warning: it does not fail the check.
@@ -91,12 +111,97 @@ pub enum Finding {
     UnparsedFile { file: FileId, message: String },
 }
 
+/// Every kind of finding, as reports and the `rules` of `prunr.json` name them.
+pub const KINDS: &[&str] = &[
+    "unused-file",
+    "unused-export",
+    "unused-type",
+    "unused-enum-member",
+    "unused-class-member",
+    "duplicate-export",
+    "unused-import",
+    "unused-ignore",
+    "unused-dependency",
+    "misplaced-dependency",
+    "missing-binary",
+    "unused-catalog-entry",
+    "missing-dependency",
+    "optional-peer-import",
+    "circular-import",
+    "unresolved-require",
+    "unparsed-file",
+];
+
+/// Whether `kind` names a kind of finding.
+pub fn is_kind(kind: &str) -> bool {
+    KINDS.contains(&kind)
+}
+
 impl Finding {
+    /// Whether the finding is a warning by itself: one that does not fail the check.
     pub fn is_warning(&self) -> bool {
         matches!(
             self,
-            Self::UnresolvedRequire { .. } | Self::UnparsedFile { .. }
+            Self::UnresolvedRequire { .. }
+                | Self::UnparsedFile { .. }
+                | Self::OptionalPeerImport { .. }
         )
+    }
+
+    /// Whether the finding is a warning under the `rules` of `prunr.json`.
+    pub fn is_warning_under(&self, rules: &Rules) -> bool {
+        match rules.get(self.kind()) {
+            Some(Severity::Warn) => true,
+            Some(Severity::Error) => false,
+            _ => self.is_warning(),
+        }
+    }
+
+    /// The kind of the finding, as `KINDS` names it.
+    pub fn kind(&self) -> &'static str {
+        let index = match self {
+            Self::UnusedFile { .. } => 0,
+            Self::UnusedExport { .. } => 1,
+            Self::UnusedType { .. } => 2,
+            Self::UnusedEnumMember { .. } => 3,
+            Self::UnusedClassMember { .. } => 4,
+            Self::DuplicateExport { .. } => 5,
+            Self::UnusedImport { .. } => 6,
+            Self::UnusedIgnore { .. } => 7,
+            Self::UnusedDependency { .. } => 8,
+            Self::MisplacedDependency { .. } => 9,
+            Self::MissingBinary { .. } => 10,
+            Self::UnusedCatalogEntry { .. } => 11,
+            Self::MissingDependency { .. } => 12,
+            Self::OptionalPeerImport { .. } => 13,
+            Self::CircularImport { .. } => 14,
+            Self::UnresolvedRequire { .. } => 15,
+            Self::UnparsedFile { .. } => 16,
+        };
+        KINDS[index]
+    }
+
+    /// The files the finding is about: none for a dependency, every file of a cycle.
+    pub fn files(&self) -> Vec<&FileId> {
+        match self {
+            Self::CircularImport { cycle } => cycle.iter().collect(),
+            Self::UnusedFile { file, .. }
+            | Self::UnusedExport { file, .. }
+            | Self::UnusedType { file, .. }
+            | Self::UnusedEnumMember { file, .. }
+            | Self::UnusedClassMember { file, .. }
+            | Self::DuplicateExport { file, .. }
+            | Self::UnusedImport { file, .. }
+            | Self::UnusedIgnore { file, .. }
+            | Self::MissingDependency { file, .. }
+            | Self::OptionalPeerImport { file, .. }
+            | Self::UnresolvedRequire { file, .. }
+            | Self::UnparsedFile { file, .. } => vec![file],
+            Self::UnusedDependency { .. }
+            | Self::MisplacedDependency { .. }
+            | Self::MissingBinary { .. }
+            | Self::UnusedCatalogEntry { .. } => vec![],
+        }
     }
 }
 
@@ -125,6 +230,28 @@ pub fn check(
     }
     unused_exports(project, production, &live, &tested, &mut findings);
     dependencies(project, &live, &tested, &mut findings);
+    for id in &live {
+        let workspace = &project.workspaces[project.workspace_of(id)];
+        for package in &project.files[id].packages {
+            if workspace.optional_peers.contains(package)
+                && !workspace.dependencies.contains(package)
+            {
+                findings.push(Finding::OptionalPeerImport {
+                    file: id.clone(),
+                    package: package.clone(),
+                });
+            }
+        }
+    }
+    findings.extend(
+        project
+            .unused_catalog
+            .iter()
+            .map(|entry| Finding::UnusedCatalogEntry {
+                package: entry.package.clone(),
+                catalog: entry.catalog.clone(),
+            }),
+    );
     for cycle in cycles(project, &all) {
         findings.push(Finding::CircularImport { cycle });
     }
@@ -156,17 +283,20 @@ pub fn check(
         Finding::CircularImport { cycle } => !cycle.iter().all(|file| in_test_fixture(file)),
         Finding::UnusedFile { file, .. }
         | Finding::UnusedExport { file, .. }
+        | Finding::UnusedType { file, .. }
         | Finding::UnusedEnumMember { file, .. }
         | Finding::UnusedClassMember { file, .. }
         | Finding::DuplicateExport { file, .. }
         | Finding::UnusedImport { file, .. }
         | Finding::UnusedIgnore { file, .. }
         | Finding::MissingDependency { file, .. }
+        | Finding::OptionalPeerImport { file, .. }
         | Finding::UnresolvedRequire { file, .. }
         | Finding::UnparsedFile { file, .. } => !in_test_fixture(file),
         Finding::UnusedDependency { .. }
         | Finding::MisplacedDependency { .. }
-        | Finding::MissingBinary { .. } => true,
+        | Finding::MissingBinary { .. }
+        | Finding::UnusedCatalogEntry { .. } => true,
     });
     findings.sort();
     findings
@@ -201,6 +331,7 @@ pub fn in_production(
     move |finding| match finding {
         Finding::UnusedFile { .. }
         | Finding::UnusedExport { .. }
+        | Finding::UnusedType { .. }
         | Finding::UnusedEnumMember { .. }
         | Finding::UnusedClassMember { .. }
         | Finding::DuplicateExport { .. }
@@ -208,11 +339,12 @@ pub fn in_production(
         Finding::UnusedImport { file, .. }
         | Finding::UnusedIgnore { file, .. }
         | Finding::MissingDependency { file, .. }
+        | Finding::OptionalPeerImport { file, .. }
         | Finding::UnresolvedRequire { file, .. }
         | Finding::UnparsedFile { file, .. } => live.contains(file),
         Finding::CircularImport { cycle } => cycle.iter().all(|file| live.contains(file)),
-        // Scripts are tooling: production does not run them.
-        Finding::MissingBinary { .. } => false,
+        // Scripts are tooling: production does not run them, nor does it read the catalogs.
+        Finding::MissingBinary { .. } | Finding::UnusedCatalogEntry { .. } => false,
         Finding::UnusedDependency { package, workspace } => {
             let dir = workspace.as_deref().unwrap_or_default();
             project
@@ -370,7 +502,8 @@ fn unused_exports(
             .map(|name| vec![name.clone()])
             .collect();
         for export in &facts.exports {
-            let alive = entry || export.used_internally || used_by(&live_uses, &export.path);
+            let internal = export.used_internally && !project.report_used_in_file;
+            let alive = entry || internal || used_by(&live_uses, &export.path);
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);
@@ -384,17 +517,24 @@ fn unused_exports(
             } else if ignore.is_none() {
                 let (file, symbol) = (id.clone(), export.path.join("."));
                 let test_only = used_by(&test_uses, &export.path);
-                findings.push(match facts.enum_members.contains(&export.path) {
-                    true => Finding::UnusedEnumMember {
+                findings.push(if facts.enum_members.contains(&export.path) {
+                    Finding::UnusedEnumMember {
                         file,
                         symbol,
                         test_only,
-                    },
-                    false => Finding::UnusedExport {
+                    }
+                } else if facts.types.contains(&export.path) {
+                    Finding::UnusedType {
                         file,
                         symbol,
                         test_only,
-                    },
+                    }
+                } else {
+                    Finding::UnusedExport {
+                        file,
+                        symbol,
+                        test_only,
+                    }
                 });
             }
         }
@@ -734,5 +874,122 @@ impl<'p> Tarjan<'p> {
             }
             self.components.push(component);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every_kind() -> Vec<Finding> {
+        let file = || "a.js".to_string();
+        let symbol = || "x".to_string();
+        let package = || "p".to_string();
+        vec![
+            Finding::UnusedFile {
+                file: file(),
+                test_only: false,
+            },
+            Finding::UnusedExport {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::UnusedType {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::UnusedEnumMember {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::UnusedClassMember {
+                file: file(),
+                symbol: symbol(),
+                test_only: false,
+            },
+            Finding::DuplicateExport {
+                file: file(),
+                exports: vec![],
+            },
+            Finding::UnusedImport {
+                file: file(),
+                name: symbol(),
+                specifier: package(),
+            },
+            Finding::UnusedIgnore {
+                file: file(),
+                line: 1,
+            },
+            Finding::UnusedDependency {
+                package: package(),
+                workspace: None,
+            },
+            Finding::MisplacedDependency {
+                package: package(),
+                workspace: None,
+            },
+            Finding::MissingBinary {
+                script: symbol(),
+                binary: symbol(),
+                package: package(),
+                workspace: None,
+            },
+            Finding::UnusedCatalogEntry {
+                package: package(),
+                catalog: None,
+            },
+            Finding::MissingDependency {
+                file: file(),
+                package: package(),
+            },
+            Finding::OptionalPeerImport {
+                file: file(),
+                package: package(),
+            },
+            Finding::CircularImport {
+                cycle: vec![file(), "b.js".into(), file()],
+            },
+            Finding::UnresolvedRequire {
+                file: file(),
+                specifier: symbol(),
+            },
+            Finding::UnparsedFile {
+                file: file(),
+                message: symbol(),
+            },
+        ]
+    }
+
+    #[test]
+    fn each_finding_has_its_own_kind_in_order() {
+        let kinds: Vec<&str> = every_kind().iter().map(Finding::kind).collect();
+        assert_eq!(kinds, KINDS);
+        assert!(is_kind("circular-import"));
+        assert!(!is_kind("stale-baseline"));
+    }
+
+    #[test]
+    fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
+        let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
+        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 3, 1, 1]);
+    }
+
+    #[test]
+    fn rules_make_a_kind_a_warning_or_an_error() {
+        let findings = every_kind();
+        let (cycle, unparsed) = (&findings[14], &findings[16]);
+        let none = Rules::new();
+        assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
+        let rules: Rules = [
+            ("circular-import".to_string(), Severity::Warn),
+            ("unparsed-file".to_string(), Severity::Error),
+        ]
+        .into();
+        assert!(cycle.is_warning_under(&rules) && !unparsed.is_warning_under(&rules));
+        let off: Rules = [("circular-import".to_string(), Severity::Off)].into();
+        assert!(!cycle.is_warning_under(&off));
     }
 }

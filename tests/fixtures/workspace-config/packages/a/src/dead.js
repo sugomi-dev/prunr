@@ -1,0 +1,1 @@
+exports.dead = 1;

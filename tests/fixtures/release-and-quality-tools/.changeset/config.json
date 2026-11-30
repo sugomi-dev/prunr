@@ -1,0 +1,1 @@
+{ "changelog": ["@changesets/changelog-github", { "repo": "a/b" }], "commit": false }

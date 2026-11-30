@@ -33,6 +33,10 @@ pub struct Project {
     pub production_files: BTreeSet<FileId>,
     /// How many files were parsed.
     pub parsed: usize,
+    /// The entries of the pnpm catalogs no `package.json` of the repository takes.
+    pub unused_catalog: Vec<crate::catalog::Entry>,
+    /// Whether an export only its own file uses is reported (`exports.reportUsedInFile`).
+    pub report_used_in_file: bool,
 }
 
 /// One package of the repository and what it declares and uses outside its files.
@@ -62,6 +66,9 @@ pub struct Workspace {
     /// The binaries its scripts run that only an installed package it does not declare
     /// provides, as `(script, binary, package)`.
     pub undeclared_binaries: BTreeSet<(String, String, String)>,
+    /// Its peer dependencies that `peerDependenciesMeta` marks optional: whoever installs it
+    /// may not have them.
+    pub optional_peers: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -151,6 +158,8 @@ struct Manifest {
     dev_dependencies: BTreeMap<String, serde_json::Value>,
     peer_dependencies: BTreeMap<String, serde_json::Value>,
     optional_dependencies: BTreeMap<String, serde_json::Value>,
+    /// The peer dependencies `peerDependenciesMeta` marks optional.
+    optional_peers: BTreeSet<String>,
     scripts: BTreeMap<String, String>,
     /// The files of its `bin`: the commands it installs.
     bin: Vec<String>,
@@ -204,6 +213,10 @@ impl Manifest {
             dev_dependencies: map("devDependencies"),
             peer_dependencies: map("peerDependencies"),
             optional_dependencies: map("optionalDependencies"),
+            optional_peers: map("peerDependencies")
+                .into_keys()
+                .filter(|peer| value["peerDependenciesMeta"][peer]["optional"] == true)
+                .collect(),
             scripts: map("scripts")
                 .into_iter()
                 .filter_map(|(name, script)| Some((name, script.as_str()?.to_string())))
@@ -1063,6 +1076,7 @@ impl Project {
                 production_packages: plugins.production_packages,
                 peers: peers(&installed),
                 undeclared_binaries,
+                optional_peers: manifest.optional_peers.clone(),
             });
         }
         // Like the setup files a config names statically, they are test code the tool loads.
@@ -1070,9 +1084,12 @@ impl Project {
             &mut files, &configs, &resolver, &root, &dirs, &paths,
         ));
         let nested_declared = nested_manifests(&root, &dirs);
+        let unused_catalog = crate::catalog::unused(&root, &dirs);
         let mut root_entries = package_entries(&resolver, &root, "", &manifests[0], &paths);
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
+            report_used_in_file: false,
+            unused_catalog,
             vendored: vendored(&root),
             nested_declared,
             root_entries,
@@ -1093,6 +1110,31 @@ impl Project {
     }
 
     /// Leaves `packages` out of every dependency check.
+    /// Leaves `packages` out of the dependency checks of the package of the repository in
+    /// `dir` only. False when no package is there.
+    pub fn ignore_packages_in(&mut self, dir: &str, packages: &[String]) -> bool {
+        let Some(index) = self.workspaces.iter().position(|w| w.dir == dir) else {
+            return false;
+        };
+        let workspace = &mut self.workspaces[index];
+        for package in packages {
+            workspace.dependencies.remove(package);
+            workspace.dev_dependencies.remove(package);
+            workspace.declared_packages.remove(package);
+        }
+        let ids: Vec<FileId> = self
+            .files
+            .keys()
+            .filter(|id| self.workspace_of(id) == index)
+            .cloned()
+            .collect();
+        for id in ids {
+            let file = self.files.get_mut(&id).expect("the file exists");
+            file.packages.retain(|package| !packages.contains(package));
+        }
+        true
+    }
+
     pub fn ignore_packages(&mut self, packages: &[String]) {
         for package in packages {
             for workspace in &mut self.workspaces {
@@ -1118,6 +1160,15 @@ impl Project {
             entries.extend(matched);
         }
         Ok(entries)
+    }
+
+    /// The files any of the paths or globs match, none of them required to match.
+    pub fn matching(&self, patterns: &[String]) -> Result<BTreeSet<FileId>, String> {
+        let mut files = BTreeSet::new();
+        for pattern in patterns {
+            files.extend(self.entry(pattern)?);
+        }
+        Ok(files)
     }
 
     fn entry(&self, pattern: &str) -> Result<Vec<FileId>, String> {

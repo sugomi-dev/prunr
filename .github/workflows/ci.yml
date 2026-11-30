@@ -21,6 +21,14 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
 
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test
+        working-directory: editors/vscode
+
   test:
     name: Tests (${{ matrix.os }})
     strategy:

@@ -21,7 +21,7 @@ use oxc_ast::ast::{
 };
 use oxc_ast::{AstKind, Comment};
 use oxc_parser::{ParseOptions, Parser};
-use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
+use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, SourceType, Span};
 
 /// A `require()` or `import` with a static specifier and how the file uses what it returns.
@@ -87,6 +87,9 @@ pub struct Facts {
     pub default_export: bool,
     /// The exports that are members of an exported enum (`["E", "A"]`).
     pub enum_members: BTreeSet<Vec<String>>,
+    /// The exports that are only types: a type alias or an interface (`export type T`,
+    /// `export { I }`), not a value that shares the name.
+    pub types: BTreeSet<Vec<String>>,
     /// The public methods of an exported class (`["C", "m"]`). Without types, any read of a
     /// property with the same name, on any object, uses one.
     pub class_members: BTreeSet<Vec<String>>,
@@ -1096,6 +1099,11 @@ impl<'a> Analyzer<'_, 'a> {
                 .insert(name.clone());
         }
         let semantic = self.semantic;
+        let flags = semantic.scoping().symbol_flags(symbol);
+        if (flags.is_type_alias() || flags.is_interface()) && !flags.intersects(SymbolFlags::Value)
+        {
+            self.facts.types.insert(path.clone());
+        }
         let nodes = semantic.nodes();
         let mut members = BTreeSet::new();
         let mut used = false;
@@ -1492,6 +1500,25 @@ fn template_parts(template: &TemplateLiteral, parts: &mut Vec<Option<String>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exports_that_are_only_types_are_recorded() {
+        let facts = facts_at(
+            "a.ts",
+            "export type T = string;\nexport interface I {}\ntype L = number;\n\
+             export { L, L as M };\ninterface C {}\nexport class C {}\nexport const v = 1;\n\
+             export enum E { A }\nexport type { v as w };",
+        );
+        assert_eq!(
+            facts.types,
+            BTreeSet::from([
+                vec!["I".to_string()],
+                vec!["L".to_string()],
+                vec!["M".to_string()],
+                vec!["T".to_string()],
+            ])
+        );
+    }
 
     fn facts(source: &str) -> Facts {
         facts_at("index.js", source)

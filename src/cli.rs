@@ -12,8 +12,10 @@ use crate::project::{FileId, Project};
 use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
-     | --markdown] [--production] [--since <ref>] | prunr fix [--dry-run] \
-     | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr schema \
+     | --markdown] [--production] [--since <ref>] [--include <kinds>] [--exclude <kinds>] \
+     | prunr fix [--dry-run] [--format] [--include <kinds>] [--exclude <kinds>] \
+     | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
+     | prunr schema \
      | prunr --version";
 
 /// How `prunr check` prints its findings.
@@ -27,8 +29,48 @@ enum Format {
     Markdown,
 }
 
+/// The kinds of findings a command reports: `--include` (all when none) minus `--exclude`, both
+/// comma-separated lists.
+#[derive(Default)]
+pub(crate) struct Kinds<'a> {
+    include: Vec<&'a str>,
+    exclude: Vec<&'a str>,
+}
+
+impl<'a> Kinds<'a> {
+    /// Reads `--include` or `--exclude` and its value; `None` for any other argument, or when
+    /// the value is missing.
+    fn read(&mut self, arg: &str, args: &mut std::slice::Iter<&'a str>) -> Option<()> {
+        let list = match arg {
+            "--include" => &mut self.include,
+            "--exclude" => &mut self.exclude,
+            _ => return None,
+        };
+        list.extend(args.next()?.split(',').filter(|kind| !kind.is_empty()));
+        Some(())
+    }
+
+    /// An error for the first kind that is not one.
+    fn validate(&self) -> Result<(), String> {
+        match self
+            .include
+            .iter()
+            .chain(&self.exclude)
+            .find(|k| !crate::checks::is_kind(k))
+        {
+            Some(kind) => Err(format!("unknown kind of finding `{kind}`")),
+            None => Ok(()),
+        }
+    }
+
+    fn picks(&self, kind: &str) -> bool {
+        (self.include.is_empty() || self.include.contains(&kind)) && !self.exclude.contains(&kind)
+    }
+}
+
 struct CheckOptions<'a> {
     format: Format,
+    kinds: Kinds<'a>,
     /// Only report what goes to production (`--production`).
     production: bool,
     /// Only report findings that this git commit does not have.
@@ -39,6 +81,7 @@ struct CheckOptions<'a> {
 fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
     let mut options = CheckOptions {
         format: Format::Human,
+        kinds: Kinds::default(),
         production: false,
         since: None,
     };
@@ -58,7 +101,10 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
                 options.since = Some(args.next()?);
                 continue;
             }
-            _ => return None,
+            arg => {
+                options.kinds.read(arg, &mut args)?;
+                continue;
+            }
         };
         if options.format != Format::Human {
             return None;
@@ -76,8 +122,9 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
         ["check", rest @ ..] if let Some(options) = check_options(rest) => {
             check_command(root, &options, out)
         }
-        ["fix"] => fix_command(root, false, out),
-        ["fix", "--dry-run"] => fix_command(root, true, out),
+        ["fix", rest @ ..] if let Some(options) = fix_options(rest) => {
+            fix_command(root, &options, out)
+        }
         ["baseline"] => baseline_command(root, out),
         ["why", target] => why_command(root, target, out),
         ["init"] => crate::init::init(root).map(|created| {
@@ -96,6 +143,7 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
             let _ = writeln!(out, "prunr {}", env!("CARGO_PKG_VERSION"));
             Ok(0)
         }
+        ["lsp"] => crate::lsp::run(root),
         ["schema"] => {
             let _ = out.write_all(crate::config::json_schema().as_bytes());
             Ok(0)
@@ -111,7 +159,66 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
     })
 }
 
-fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
+#[derive(Default)]
+struct FixOptions<'a> {
+    /// Say what it would fix, and change nothing (`--dry-run`).
+    dry_run: bool,
+    /// Run the project's formatter on the files it changed (`--format`).
+    format: bool,
+    kinds: Kinds<'a>,
+}
+
+/// The options of `prunr fix`, or `None` when they are not valid.
+fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
+    let mut options = FixOptions::default();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match *arg {
+            "--dry-run" => options.dry_run = true,
+            "--format" => options.format = true,
+            arg => options.kinds.read(arg, &mut args)?,
+        }
+    }
+    Some(options)
+}
+
+/// Whether a finding is reported: its kind is picked and not turned `off` in the rules, and
+/// it is not only about files the `ignore` of `prunr.json` matches.
+fn reported<'a>(
+    config: &'a Config,
+    kinds: &'a Kinds,
+    ignored: BTreeSet<crate::project::FileId>,
+) -> impl Fn(&Finding) -> bool + 'a {
+    move |finding| {
+        let kind = finding.kind();
+        let files = finding.files();
+        kinds.picks(kind)
+            && config.rules.get(kind) != Some(&crate::config::Severity::Off)
+            && (files.is_empty() || !files.iter().all(|file| ignored.contains(*file)))
+    }
+}
+
+/// Whether the findings fail the check: a stale baseline entry, or an error under the rules.
+fn fails(diff: &baseline::Diff, config: &Config) -> bool {
+    !diff.stale.is_empty()
+        || diff
+            .fresh
+            .iter()
+            .any(|f| !f.is_warning_under(&config.rules))
+}
+
+/// What a command reports in the project at `root`: its configuration, its graph and its
+/// findings, with what the configuration turns off or ignores and what `kinds` leaves out
+/// already removed, and the baseline the same way.
+pub(crate) struct Analysis {
+    pub config: Config,
+    pub project: Project,
+    pub production: BTreeSet<FileId>,
+    pub findings: Vec<Finding>,
+    pub known: Vec<Finding>,
+}
+
+pub(crate) fn analysis(root: &Path, kinds: &Kinds) -> Result<Analysis, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, production, tests) = graph(root, &config)?;
     let mut findings = check(&project, &production, &tests);
@@ -119,6 +226,29 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         Some(path) => baseline::read(&root.join(path))?,
         None => Vec::new(),
     };
+    {
+        let keep = reported(&config, kinds, project.matching(&config.ignored_files())?);
+        findings.retain(&keep);
+        known.retain(&keep);
+    }
+    Ok(Analysis {
+        config,
+        project,
+        production,
+        findings,
+        known,
+    })
+}
+
+fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
+    options.kinds.validate()?;
+    let Analysis {
+        config,
+        project,
+        production,
+        mut findings,
+        mut known,
+    } = analysis(root, &options.kinds)?;
     if options.production {
         let keep = crate::checks::in_production(&project, &production);
         findings.retain(&keep);
@@ -129,23 +259,33 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
         let before = findings_at(root, base, &config)?;
         diff.fresh.retain(|finding| !before.contains(finding));
     }
+    let (fresh, stale, rules) = (&diff.fresh, &diff.stale, &config.rules);
     let text = match options.format {
-        Format::Human => report::human(&diff.fresh, &diff.stale),
-        Format::Json => report::json(&diff.fresh, &diff.stale),
-        Format::Github => report::github(&diff.fresh, &diff.stale, &project),
-        Format::Sarif => report::sarif(&diff.fresh, &diff.stale, &project),
-        Format::CodeClimate => report::codeclimate(&diff.fresh, &diff.stale, &project),
-        Format::Markdown => report::markdown(&diff.fresh, &diff.stale, &project),
+        Format::Human => report::human(fresh, stale, rules),
+        Format::Json => report::json(fresh, stale),
+        Format::Github => report::github(fresh, stale, &project, rules),
+        Format::Sarif => report::sarif(fresh, stale, &project, rules),
+        Format::CodeClimate => report::codeclimate(fresh, stale, &project, rules),
+        Format::Markdown => report::markdown(fresh, stale, &project, rules),
     };
     let _ = out.write_all(text.as_bytes());
-    let failed = !diff.stale.is_empty() || diff.fresh.iter().any(|f| !f.is_warning());
-    Ok(u8::from(failed))
+    Ok(u8::from(fails(&diff, &config)))
 }
 
 /// How many rounds `prunr fix` makes at most: removing code can leave more code unused.
 const FIX_ROUNDS: usize = 10;
 
-fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, String> {
+fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Result<u8, String> {
+    let (dry_run, kinds) = (options.dry_run, &options.kinds);
+    kinds.validate()?;
+    let formatter = match options.format {
+        true => Some(
+            crate::format::find(root)
+                .ok_or("--format needs Biome or Prettier installed in node_modules".to_string())?,
+        ),
+        false => None,
+    };
+    let mut changed_files = BTreeSet::new();
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let known = match &config.baseline {
         Some(path) => baseline::read(&root.join(path))?,
@@ -154,7 +294,12 @@ fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, S
     let verb = if dry_run { "would fix" } else { "fixed" };
     let mut fixed_any = false;
     for _ in 0..FIX_ROUNDS {
-        let (project, findings) = analyze(root, &config)?;
+        let (project, mut findings) = analyze(root, &config)?;
+        findings.retain(reported(
+            &config,
+            kinds,
+            project.matching(&config.ignored_files())?,
+        ));
         let fresh = baseline::diff(findings, &known).fresh;
         let plan = crate::fix::plan(&project, &fresh);
         if plan.fixed.is_empty() {
@@ -173,21 +318,35 @@ fn fix_command(root: &Path, dry_run: bool, out: &mut impl Write) -> Result<u8, S
         for (file, text) in &plan.files {
             let path = root.join(file);
             changed(&path, std::fs::write(&path, text))?;
+            changed_files.insert(file.to_string());
         }
         for (manifest, text) in &plan.manifests {
             let path = root.join(manifest);
             changed(&path, std::fs::write(&path, text))?;
+            changed_files.insert(manifest.to_string());
         }
         fixed_any = true;
+    }
+    if let Some(formatter) = &formatter {
+        let files: Vec<String> = changed_files
+            .into_iter()
+            .filter(|file| root.join(file).is_file())
+            .collect();
+        crate::format::run("node", formatter, root, &files)?;
     }
     if fixed_any {
         let _ = writeln!(out);
     }
-    let (_, findings) = analyze(root, &config)?;
-    let diff = baseline::diff(findings, &known);
-    let _ = out.write_all(report::human(&diff.fresh, &diff.stale).as_bytes());
-    let failed = !diff.stale.is_empty() || diff.fresh.iter().any(|f| !f.is_warning());
-    Ok(u8::from(failed))
+    let (project, mut findings) = analyze(root, &config)?;
+    let keep = reported(&config, kinds, project.matching(&config.ignored_files())?);
+    findings.retain(&keep);
+    let diff = baseline::diff(
+        findings,
+        &known.into_iter().filter(&keep).collect::<Vec<_>>(),
+    );
+    let text = report::human(&diff.fresh, &diff.stale, &config.rules);
+    let _ = out.write_all(text.as_bytes());
+    Ok(u8::from(fails(&diff, &config)))
 }
 
 /// The result of changing the file at `path`, with the path in the error.
@@ -225,9 +384,19 @@ fn graph(
 ) -> Result<(Project, BTreeSet<FileId>, BTreeSet<FileId>), String> {
     let mut project = Project::load_with(root, &config.plugins).map_err(|e| e.to_string())?;
     project.ignore_packages(&config.dependencies.ignore);
-    let mut production = project.entries(&config.entries.production)?;
+    for (dir, workspace) in &config.workspaces {
+        let dir = dir.trim_end_matches('/');
+        if !project.ignore_packages_in(dir, &workspace.dependencies.ignore) {
+            return Err(format!(
+                "unknown workspace `{dir}` in {}",
+                crate::config::FILE_NAME
+            ));
+        }
+    }
+    project.report_used_in_file = config.exports.report_used_in_file;
+    let mut production = project.entries(&config.production_entries())?;
     production.extend(project.production_files.iter().cloned());
-    let mut tests = project.entries(&config.entries.test)?;
+    let mut tests = project.entries(&config.test_entries())?;
     tests.extend(project.test_files.iter().cloned());
     Ok((project, production, tests))
 }

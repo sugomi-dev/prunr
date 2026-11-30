@@ -3,18 +3,19 @@
 use serde::Serialize;
 
 use crate::checks::Finding;
+use crate::config::Rules;
 use crate::project::Project;
 
 /// One line per finding and a summary, for people.
 /// `stale` are baseline entries no longer found.
-pub fn human(findings: &[Finding], stale: &[Finding]) -> String {
+pub fn human(findings: &[Finding], stale: &[Finding], rules: &Rules) -> String {
     if findings.is_empty() && stale.is_empty() {
         return "No findings.\n".into();
     }
     let mut out = String::new();
     for finding in findings {
         let (kind, detail) = describe(finding);
-        let warning = if finding.is_warning() {
+        let warning = if finding.is_warning_under(rules) {
             " (warning)"
         } else {
             ""
@@ -28,7 +29,7 @@ pub fn human(findings: &[Finding], stale: &[Finding]) -> String {
             stale_entry(finding)
         ));
     }
-    out + &summary(findings, stale)
+    out + &summary(findings, stale, rules)
 }
 
 /// A finding on one line, as the human report prints it, without the warning mark.
@@ -38,14 +39,14 @@ pub fn line(finding: &Finding) -> String {
 }
 
 /// GitHub Actions annotations: one per finding, at its file and line, and the summary.
-pub fn github(findings: &[Finding], stale: &[Finding], project: &Project) -> String {
+pub fn github(findings: &[Finding], stale: &[Finding], project: &Project, rules: &Rules) -> String {
     if findings.is_empty() && stale.is_empty() {
         return "No findings.\n".into();
     }
     let mut out = String::new();
     for finding in findings {
         let (kind, detail) = describe(finding);
-        let level = if finding.is_warning() {
+        let level = if finding.is_warning_under(rules) {
             "warning"
         } else {
             "error"
@@ -66,13 +67,17 @@ pub fn github(findings: &[Finding], stale: &[Finding], project: &Project) -> Str
             data(&stale_entry(finding))
         ));
     }
-    out + &summary(findings, stale)
+    out + &summary(findings, stale, rules)
 }
 
 /// What each kind of finding means, for the reports that describe their rules.
 const RULES: &[(&str, &str)] = &[
     ("unused-file", "No production entry reaches the file."),
     ("unused-export", "No production code uses the export."),
+    (
+        "unused-type",
+        "No production code uses the exported type or interface.",
+    ),
     (
         "unused-enum-member",
         "No production code reads the member of the exported enum.",
@@ -109,6 +114,14 @@ const RULES: &[(&str, &str)] = &[
         "missing-binary",
         "A script runs a binary of a package package.json does not declare.",
     ),
+    (
+        "unused-catalog-entry",
+        "A catalog of pnpm-workspace.yaml names a package no package.json takes.",
+    ),
+    (
+        "optional-peer-import",
+        "Production code imports a package declared only as an optional peer dependency.",
+    ),
     ("circular-import", "There is an import cycle."),
     ("unresolved-require", "A require prunr cannot follow."),
     ("unparsed-file", "A file the graph reaches does not parse."),
@@ -120,10 +133,11 @@ const RULES: &[(&str, &str)] = &[
 
 /// Each finding (and stale baseline entry) with its kind, description, file, line and whether
 /// it is a warning: what the structured reports are built from.
-fn located<'f>(
+pub(crate) fn located<'f>(
     findings: &'f [Finding],
     stale: &'f [Finding],
     project: &Project,
+    rules: &Rules,
 ) -> Vec<(&'static str, String, String, Option<u32>, bool)> {
     let mut items: Vec<_> = findings
         .iter()
@@ -131,7 +145,7 @@ fn located<'f>(
             let (kind, detail) = describe(finding);
             let (file, line) = position(finding, project);
             let text = format!("{detail}{}", note(finding));
-            (kind, text, file, line, finding.is_warning())
+            (kind, text, file, line, finding.is_warning_under(rules))
         })
         .collect();
     items.extend(stale.iter().map(|finding| {
@@ -148,12 +162,12 @@ fn located<'f>(
 }
 
 /// SARIF 2.1.0, for code scanning tools: one rule per kind of finding, one result per finding.
-pub fn sarif(findings: &[Finding], stale: &[Finding], project: &Project) -> String {
-    let rules: Vec<serde_json::Value> = RULES
+pub fn sarif(findings: &[Finding], stale: &[Finding], project: &Project, rules: &Rules) -> String {
+    let descriptors: Vec<serde_json::Value> = RULES
         .iter()
         .map(|(id, text)| serde_json::json!({ "id": id, "shortDescription": { "text": text } }))
         .collect();
-    let results: Vec<serde_json::Value> = located(findings, stale, project)
+    let results: Vec<serde_json::Value> = located(findings, stale, project, rules)
         .into_iter()
         .map(|(kind, text, file, line, warning)| {
             let mut location = serde_json::json!({ "artifactLocation": { "uri": file } });
@@ -176,7 +190,7 @@ pub fn sarif(findings: &[Finding], stale: &[Finding], project: &Project) -> Stri
                 "name": "prunr",
                 "version": env!("CARGO_PKG_VERSION"),
                 "informationUri": "https://github.com/sugomi-dev/prunr",
-                "rules": rules,
+                "rules": descriptors,
             } },
             "results": results,
         }],
@@ -185,8 +199,13 @@ pub fn sarif(findings: &[Finding], stale: &[Finding], project: &Project) -> Stri
 }
 
 /// GitLab's Code Quality report (the Code Climate format): one issue per finding.
-pub fn codeclimate(findings: &[Finding], stale: &[Finding], project: &Project) -> String {
-    let issues: Vec<serde_json::Value> = located(findings, stale, project)
+pub fn codeclimate(
+    findings: &[Finding],
+    stale: &[Finding],
+    project: &Project,
+    rules: &Rules,
+) -> String {
+    let issues: Vec<serde_json::Value> = located(findings, stale, project, rules)
         .into_iter()
         .map(|(kind, text, file, line, warning)| {
             serde_json::json!({
@@ -212,8 +231,13 @@ fn fingerprint(text: &str) -> String {
 }
 
 /// A Markdown table, for a pull request comment.
-pub fn markdown(findings: &[Finding], stale: &[Finding], project: &Project) -> String {
-    let items = located(findings, stale, project);
+pub fn markdown(
+    findings: &[Finding],
+    stale: &[Finding],
+    project: &Project,
+    rules: &Rules,
+) -> String {
+    let items = located(findings, stale, project, rules);
     if items.is_empty() {
         return "### prunr: no findings\n".into();
     }
@@ -255,6 +279,7 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
             (file.clone(), None)
         }
         Finding::UnusedExport { file, symbol, .. }
+        | Finding::UnusedType { file, symbol, .. }
         | Finding::UnusedEnumMember { file, symbol, .. }
         | Finding::UnusedClassMember { file, symbol, .. } => {
             let path: Vec<String> = symbol.split('.').map(str::to_string).collect();
@@ -281,7 +306,8 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
         Finding::MissingBinary {
             script, workspace, ..
         } => manifest(script, workspace),
-        Finding::MissingDependency { file, package } => {
+        Finding::MissingDependency { file, package }
+        | Finding::OptionalPeerImport { file, package } => {
             let line = facts(file)
                 .require_lines
                 .iter()
@@ -289,6 +315,14 @@ fn position(finding: &Finding, project: &Project) -> (String, Option<u32>) {
                 .map(|(_, line)| *line)
                 .min();
             (file.clone(), line)
+        }
+        Finding::UnusedCatalogEntry { package, catalog } => {
+            let entry = project
+                .unused_catalog
+                .iter()
+                .find(|entry| &entry.package == package && &entry.catalog == catalog);
+            let line = entry.map(|entry| entry.line);
+            (crate::catalog::FILE_NAME.to_string(), line)
         }
         Finding::CircularImport { cycle } => {
             let lines = &project.files[&cycle[0]].edge_lines;
@@ -334,6 +368,9 @@ fn note(finding: &Finding) -> &'static str {
         | Finding::UnusedExport {
             test_only: true, ..
         }
+        | Finding::UnusedType {
+            test_only: true, ..
+        }
         | Finding::UnusedEnumMember {
             test_only: true, ..
         }
@@ -349,8 +386,11 @@ fn stale_entry(finding: &Finding) -> String {
     format!("{kind} {detail} (fixed: run `prunr baseline`)")
 }
 
-fn summary(findings: &[Finding], stale: &[Finding]) -> String {
-    let warnings = findings.iter().filter(|f| f.is_warning()).count();
+fn summary(findings: &[Finding], stale: &[Finding], rules: &Rules) -> String {
+    let warnings = findings
+        .iter()
+        .filter(|f| f.is_warning_under(rules))
+        .count();
     let errors = findings.len() - warnings + stale.len();
     format!("\nerrors: {errors}, warnings: {warnings}\n")
 }
@@ -361,6 +401,7 @@ fn describe(finding: &Finding) -> (&'static str, String) {
         Finding::UnusedExport { file, symbol, .. } => {
             ("unused-export", format!("{file}: {symbol}"))
         }
+        Finding::UnusedType { file, symbol, .. } => ("unused-type", format!("{file}: {symbol}")),
         Finding::UnusedEnumMember { file, symbol, .. } => {
             ("unused-enum-member", format!("{file}: {symbol}"))
         }
@@ -403,6 +444,17 @@ fn describe(finding: &Finding) -> (&'static str, String) {
                 "{script}: {binary}, from {package}, which {} does not declare",
                 manifest_path(workspace)
             ),
+        ),
+        Finding::UnusedCatalogEntry { package, catalog } => (
+            "unused-catalog-entry",
+            match catalog {
+                Some(catalog) => format!("{package} (catalog {catalog})"),
+                None => package.clone(),
+            },
+        ),
+        Finding::OptionalPeerImport { file, package } => (
+            "optional-peer-import",
+            format!("{file}: {package}, an optional peer dependency"),
         ),
         Finding::CircularImport { cycle } => ("circular-import", cycle.join(" -> ")),
         Finding::UnresolvedRequire { file, specifier } => {

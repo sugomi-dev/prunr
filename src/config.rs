@@ -23,10 +23,24 @@ pub struct Config {
     pub entries: Entries,
     #[serde(default)]
     pub dependencies: Dependencies,
+    #[serde(default)]
+    pub exports: Exports,
     /// Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:
     /// each one is turned on by the package it is named after.
     #[serde(default)]
     pub plugins: std::collections::BTreeMap<String, bool>,
+    /// Files whose findings are never reported, as paths or globs (generated code, vendored
+    /// files). They are still part of the graph: what they use stays used.
+    #[serde(default)]
+    pub ignore: Vec<String>,
+    /// The severity of each kind of finding (`unused-export`, `circular-import`...): `error`
+    /// fails the check, `warn` is reported without failing it, and `off` is not reported.
+    #[serde(default)]
+    pub rules: Rules,
+    /// The options of a package of the monorepo, by its folder (`packages/api`): its paths and
+    /// globs are relative to it, and its ignored dependencies are ignored only in it.
+    #[serde(default)]
+    pub workspaces: std::collections::BTreeMap<String, Workspace>,
     /// The baseline file, relative to the root: findings the project already had. They do not
     /// fail the check, and `prunr baseline` rewrites the file.
     pub baseline: Option<String>,
@@ -44,6 +58,46 @@ pub struct Entries {
     pub test: Vec<String>,
 }
 
+/// The options of one package of the monorepo.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Workspace {
+    #[serde(default)]
+    pub entries: WorkspaceEntries,
+    /// Its files whose findings are never reported.
+    #[serde(default)]
+    pub ignore: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Dependencies,
+}
+
+/// The entries of a package of the monorepo, relative to its folder.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceEntries {
+    /// Where its program starts.
+    #[serde(default)]
+    pub production: Vec<String>,
+    /// Its test code.
+    #[serde(default)]
+    pub test: Vec<String>,
+}
+
+/// The severity of each kind of finding the configuration sets; the others keep their own.
+pub type Rules = std::collections::BTreeMap<String, Severity>;
+
+/// How a kind of finding is reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    /// Reported, and fails the check.
+    Error,
+    /// Reported, without failing the check.
+    Warn,
+    /// Not reported.
+    Off,
+}
+
 /// How the dependency checks treat packages.
 #[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -52,6 +106,16 @@ pub struct Dependencies {
     /// the `scripts` of `package.json` show (a plugin named in another tool's config file).
     #[serde(default)]
     pub ignore: Vec<String>,
+}
+
+/// How the export checks treat exports.
+#[derive(Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Exports {
+    /// Report an export that only its own file uses (`export const a = 1; f(a)`): the value is
+    /// used, but the `export` is not. Off by default. `prunr fix` leaves these alone.
+    #[serde(default)]
+    pub report_used_in_file: bool,
 }
 
 /// The JSON Schema of `prunr.json`.
@@ -78,6 +142,35 @@ impl std::fmt::Display for ConfigError {
 }
 
 impl Config {
+    /// The patterns of the root and of each workspace, those of a workspace under its folder.
+    fn patterns(&self, root: &[String], of: impl Fn(&Workspace) -> &Vec<String>) -> Vec<String> {
+        let mut patterns = root.to_vec();
+        for (dir, workspace) in &self.workspaces {
+            let dir = dir.trim_end_matches('/');
+            patterns.extend(
+                of(workspace)
+                    .iter()
+                    .map(|p| format!("{dir}/{}", p.trim_start_matches("./"))),
+            );
+        }
+        patterns
+    }
+
+    /// The production entries, the workspaces' included.
+    pub fn production_entries(&self) -> Vec<String> {
+        self.patterns(&self.entries.production, |w| &w.entries.production)
+    }
+
+    /// The test entries, the workspaces' included.
+    pub fn test_entries(&self) -> Vec<String> {
+        self.patterns(&self.entries.test, |w| &w.entries.test)
+    }
+
+    /// The files whose findings are not reported, the workspaces' included.
+    pub fn ignored_files(&self) -> Vec<String> {
+        self.patterns(&self.ignore, |w| &w.ignore)
+    }
+
     /// Reads and validates `prunr.json` at `root`.
     pub fn load(root: &Path) -> Result<Self, ConfigError> {
         let path = root.join(FILE_NAME);
@@ -95,6 +188,15 @@ impl Config {
             .find(|name| !known.contains(&name.as_str()))
         {
             return Err(ConfigError::Invalid(format!("unknown plugin `{name}`")));
+        }
+        if let Some(kind) = config
+            .rules
+            .keys()
+            .find(|kind| !crate::checks::is_kind(kind))
+        {
+            return Err(ConfigError::Invalid(format!(
+                "unknown kind of finding `{kind}`"
+            )));
         }
         Ok(config)
     }
@@ -162,6 +264,77 @@ mod tests {
             Config::load(dir.path()).unwrap_err().to_string(),
             "invalid prunr.json: unknown plugin `jets`"
         );
+    }
+
+    #[test]
+    fn rules_set_the_severity_of_a_kind_of_finding() {
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "rules": { "unused-file": "off", "circular-import": "warn", "unparsed-file": "error" } }"#,
+        );
+        let rules = Config::load(dir.path()).unwrap().rules;
+        assert_eq!(rules["unused-file"], Severity::Off);
+        assert_eq!(rules["circular-import"], Severity::Warn);
+        assert_eq!(rules["unparsed-file"], Severity::Error);
+        let dir =
+            project(r#"{ "entries": { "production": [] }, "rules": { "unused-files": "off" } }"#);
+        assert_eq!(
+            Config::load(dir.path()).unwrap_err().to_string(),
+            "invalid prunr.json: unknown kind of finding `unused-files`"
+        );
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "rules": { "unused-file": "warning" } }"#,
+        );
+        let error = Config::load(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("unknown variant `warning`"), "{error}");
+    }
+
+    #[test]
+    fn exports_used_in_their_file_are_not_reported_unless_asked() {
+        let dir = project(r#"{ "entries": { "production": [] } }"#);
+        assert!(
+            !Config::load(dir.path())
+                .unwrap()
+                .exports
+                .report_used_in_file
+        );
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "exports": { "reportUsedInFile": true } }"#,
+        );
+        assert!(
+            Config::load(dir.path())
+                .unwrap()
+                .exports
+                .report_used_in_file
+        );
+    }
+
+    #[test]
+    fn the_paths_of_a_workspace_are_under_its_folder() {
+        let dir = project(
+            r#"{ "entries": { "production": ["main.js"], "test": ["t/**"] }, "ignore": ["gen/**"],
+                 "workspaces": { "packages/a/": { "entries": { "production": ["./cli.js"], "test": ["test/**"] }, "ignore": ["x.js"] }, "packages/b": {} } }"#,
+        );
+        let config = Config::load(dir.path()).unwrap();
+        assert_eq!(
+            config.production_entries(),
+            ["main.js", "packages/a/cli.js"]
+        );
+        assert_eq!(config.test_entries(), ["t/**", "packages/a/test/**"]);
+        assert_eq!(config.ignored_files(), ["gen/**", "packages/a/x.js"]);
+        assert!(
+            config.workspaces["packages/b"]
+                .dependencies
+                .ignore
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn files_to_ignore_are_optional_globs() {
+        let dir = project(r#"{ "entries": { "production": [] } }"#);
+        assert!(Config::load(dir.path()).unwrap().ignore.is_empty());
+        let dir = project(r#"{ "entries": { "production": [] }, "ignore": ["src/gen/**"] }"#);
+        assert_eq!(Config::load(dir.path()).unwrap().ignore, ["src/gen/**"]);
     }
 
     #[test]

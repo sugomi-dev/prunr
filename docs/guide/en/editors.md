@@ -1,0 +1,67 @@
+# Editors
+
+`prunr lsp` is a language server: it speaks LSP over stdin and stdout, and any editor with an LSP
+client shows the findings as diagnostics. In VS Code, a small extension only starts it.
+
+- **When it runs:** on start, and each time the editor opens or saves a file, the server runs the
+  check on the whole project (unsaved changes do not count).
+- **With the same config:** the project's `prunr.json` applies as in `prunr check`, with its
+  `rules`, `ignore` and baseline: what the baseline already has does not show up.
+- **Where it shows up:** each finding sits on its line, or on the first line of the file when it
+  has none (an `unused-file`). Dependency findings go in `package.json`, and catalog ones in
+  `pnpm-workspace.yaml`.
+- **How it shows up:** the severity is error or warning, as the `rules` say; the diagnostic code is
+  the kind of finding (`unused-export`) and the source is `prunr`. A file that no longer has
+  findings is cleared.
+- **When it cannot run:** a missing or invalid `prunr.json` becomes a message in the editor window
+  (`prunr: ...`), instead of diagnostics.
+
+The project root is the folder the editor opened (its `rootUri`, or the first workspace folder);
+with none, the folder the server was started in. It needs the `prunr.json`.
+
+The command is `npx prunr lsp` (or the path to the binary). The examples below are a starting
+point: adjust the file types and the command to your project.
+
+## VS Code
+
+The extension in [`editors/vscode`](../../../editors/vscode/) only starts `prunr lsp` in a
+workspace with a `prunr.json`. It is not on the Marketplace yet: build the `.vsix` with
+`npx vsce package` in that folder and install it with "Extensions: Install from VSIX...". The
+`prunr.path` setting points to a binary; empty, it runs the project's prunr with `npx`.
+
+## Neovim
+
+In Neovim 0.11 or newer, with the built-in API:
+
+```lua
+vim.lsp.config("prunr", {
+  cmd = { "npx", "prunr", "lsp" },
+  filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "yaml" },
+  root_markers = { "prunr.json" },
+})
+vim.lsp.enable("prunr")
+```
+
+## Helix
+
+In `languages.toml`, declare the server and add it to the languages you use. A language's
+`language-servers` list replaces the default one, so repeat the servers you already use:
+
+```toml
+[language-server.prunr]
+command = "npx"
+args = ["prunr", "lsp"]
+
+[[language]]
+name = "typescript"
+language-servers = ["typescript-language-server", "prunr"]
+
+[[language]]
+name = "javascript"
+language-servers = ["typescript-language-server", "prunr"]
+```
+
+## Other editors
+
+Any generic LSP client works: set the command to `npx prunr lsp`, with the root at the folder of
+`prunr.json`.

@@ -1,11 +1,14 @@
 pub mod baseline;
+pub mod catalog;
 pub mod checks;
 pub mod cli;
 pub mod config;
 pub mod edit;
 pub mod facts;
 pub mod fix;
+pub mod format;
 pub mod init;
+pub mod lsp;
 pub mod package_json;
 pub mod plugins;
 pub mod project;

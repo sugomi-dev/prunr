@@ -569,7 +569,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -2705,4 +2705,29 @@ fn ember_and_marko_files_are_entries_and_svelte_package_maps_its_build_to_src_li
          \n\
          errors: 3, warnings: 0\n"
     );
+}
+
+#[test]
+fn watch_checks_again_after_each_change_until_prunr_json_is_gone() {
+    use std::io::{BufRead, BufReader};
+    let dir = copy("clean");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_prunr"))
+        .args(["check", "--watch"])
+        .current_dir(dir.path())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut next_line = || lines.next().unwrap().unwrap();
+    assert_eq!(next_line(), "No findings.");
+    std::fs::write(dir.path().join("orphan.js"), "module.exports = 1;\n").unwrap();
+    assert_eq!(next_line(), "");
+    assert_eq!(next_line(), "unused-file           orphan.js");
+    assert_eq!(next_line(), "");
+    assert_eq!(next_line(), "errors: 1, warnings: 0");
+    std::fs::write(dir.path().join("prunr.json"), "{").unwrap();
+    assert_eq!(next_line(), "");
+    assert!(next_line().starts_with("error: invalid prunr.json"));
+    std::fs::remove_file(dir.path().join("prunr.json")).unwrap();
+    assert!(child.wait().unwrap().success());
 }

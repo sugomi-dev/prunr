@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/sugomi-dev/prunr/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+
+### Features
+
+* namespace exports, plugin options, negated entries and check --watch ([#112](https://github.com/sugomi-dev/prunr/issues/112)) ([00beeff](https://github.com/sugomi-dev/prunr/commit/00beeff6684942e6190effd3a1041ab0c22d636d))
+
 ## [0.8.0](https://github.com/sugomi-dev/prunr/compare/v0.7.2...v0.8.0) (2026-11-30)
 
 

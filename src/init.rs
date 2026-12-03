@@ -138,14 +138,16 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
             "$schema" => {}
             "entry" => {
                 for pattern in crate::plugins::names(value) {
-                    if pattern.starts_with('!') || !reads(pattern) {
+                    if !reads(pattern) {
                         knip.left_out.push(format!("{at}entry {pattern}"));
                         continue;
                     }
-                    // A trailing `!` marks a production entry in Knip.
+                    // A trailing `!` marks a production entry in Knip; a leading one, files that
+                    // are not entries.
                     let production = pattern.ends_with('!');
-                    let pattern = pattern.trim_end_matches('!').trim_start_matches("./");
-                    let pattern = format!("{prefix}{pattern}");
+                    let negated = if pattern.starts_with('!') { "!" } else { "" };
+                    let pattern = pattern.trim_matches('!').trim_start_matches("./");
+                    let pattern = format!("{negated}{prefix}{pattern}");
                     match production || !is_test(&pattern) {
                         true => knip.production.insert(pattern),
                         false => knip.test.insert(pattern),
@@ -452,7 +454,7 @@ mod tests {
             serde_json::json!({
                 "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
                 "entries": {
-                    "production": ["*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
+                    "production": ["!src/gen/**", "*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
                 },
                 "dependencies": { "ignore": ["left-pad"] },
@@ -468,12 +470,7 @@ mod tests {
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            [
-                "entry !src/gen/**",
-                "entry docs/{styles,print}.scss",
-                "rules.files"
-            ]
-            .map(String::from)
+            ["entry docs/{styles,print}.scss", "rules.files"].map(String::from)
         );
     }
 

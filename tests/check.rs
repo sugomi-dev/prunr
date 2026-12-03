@@ -263,6 +263,16 @@ fn an_export_only_a_namespace_keeps_alive_is_reported_only_when_asked() {
 }
 
 #[test]
+fn a_negated_pattern_leaves_files_out_of_the_entries_or_the_ignored_files() {
+    let run = check("negated-entries");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/gen/schema.js\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
 fn property_assignments_are_exports() {
     let run = check("exports-assignment");
     assert_eq!(run.code, 1);

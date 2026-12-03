@@ -233,6 +233,16 @@ fn a_namespace_require_uses_only_the_members_it_reads() {
 }
 
 #[test]
+fn a_literal_key_or_a_test_of_a_namespace_uses_only_what_it_names() {
+    let run = check("namespace-literal-keys");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         math.js: sub\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
 fn property_assignments_are_exports() {
     let run = check("exports-assignment");
     assert_eq!(run.code, 1);

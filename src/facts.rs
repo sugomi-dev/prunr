@@ -898,6 +898,19 @@ impl<'a> Analyzer<'_, 'a> {
                     path.push(member.property.name.to_string());
                     Use { path, whole: true }
                 }
+                AstKind::ComputedMemberExpression(member)
+                    if member.object.span() == span
+                        && let Some(name) = member.static_property_name() =>
+                {
+                    let mut path = prefix.to_vec();
+                    path.push(name.display().to_string());
+                    Use { path, whole: true }
+                }
+                // A test of the binding itself reads none of its members.
+                kind if tests_the_value(kind, span) => Use {
+                    path: prefix.to_vec(),
+                    whole: false,
+                },
                 AstKind::CallExpression(call) if call.callee.span() == span => Use {
                     path: prefix.to_vec(),
                     whole: false,
@@ -1540,6 +1553,21 @@ fn type_expressions(text: &str) -> Vec<(usize, usize)> {
 
 /// Whether evaluating `expression` can have no side effect: a literal, a function, a class, or
 /// an array or object of those (`Object.freeze` of one too).
+/// Whether `kind`, the parent of the expression at `span`, only tests its value: `typeof x`,
+/// `!x`, `void x`, `x == null`, or the condition of an `if` or a `?:`. No member is read.
+fn tests_the_value(kind: AstKind, span: Span) -> bool {
+    match kind {
+        AstKind::UnaryExpression(unary) => matches!(
+            unary.operator,
+            UnaryOperator::Typeof | UnaryOperator::LogicalNot | UnaryOperator::Void
+        ),
+        AstKind::BinaryExpression(binary) => binary.operator.is_equality(),
+        AstKind::IfStatement(statement) => statement.test.span() == span,
+        AstKind::ConditionalExpression(conditional) => conditional.test.span() == span,
+        _ => false,
+    }
+}
+
 fn is_pure(expression: &Expression) -> bool {
     match expression.get_inner_expression() {
         Expression::BooleanLiteral(_)
@@ -1892,6 +1920,46 @@ mod tests {
     fn a_namespace_binding_that_escapes_is_used_whole() {
         assert_eq!(
             uses_of(r#"const x = require("./x"); use(x);"#),
+            [uses(&[], true)]
+        );
+    }
+
+    #[test]
+    fn a_computed_member_with_a_literal_key_is_used_by_name() {
+        assert_eq!(
+            uses_of(r#"const x = require("./x"); x["a"](); x[`b`];"#),
+            [uses(&["a"], true), uses(&["b"], true)]
+        );
+        assert_eq!(
+            uses_of(r#"import * as x from "./x"; x["a"];"#),
+            [uses(&["a"], true)]
+        );
+        assert_eq!(
+            uses_of(r#"const x = require("./x"); x[key];"#),
+            [uses(&[], true)]
+        );
+        assert_eq!(
+            uses_of(r#"const x = require("./x"); x[`a${key}`];"#),
+            [uses(&[], true)]
+        );
+    }
+
+    #[test]
+    fn testing_a_namespace_binding_reads_none_of_its_members() {
+        for test in [
+            "typeof x",
+            "!x",
+            "void x",
+            "x == null",
+            "undefined !== x",
+            "if (x) {}",
+            "x ? 1 : 2",
+        ] {
+            let source = format!(r#"const x = require("./x"); {test};"#);
+            assert_eq!(uses_of(&source), [uses(&[], false)], "{test}");
+        }
+        assert_eq!(
+            uses_of(r#"const x = require("./x"); -x; x + 1;"#),
             [uses(&[], true)]
         );
     }

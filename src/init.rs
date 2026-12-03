@@ -49,6 +49,8 @@ struct Knip {
     /// Its `ignore`: the files whose findings are not reported.
     ignore_files: Vec<String>,
     rules: serde_json::Map<String, serde_json::Value>,
+    /// Its plugins turned off or on, or given configuration files and entries.
+    plugins: serde_json::Map<String, serde_json::Value>,
     left_out: Vec<String>,
 }
 
@@ -186,9 +188,34 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
                     translate(workspace, &prefix, &format!("workspaces.{dir}."), knip);
                 }
             }
+            key if at.is_empty() && crate::plugins::PLUGINS.iter().any(|p| p.name() == key) => {
+                let plugin = plugin(key, value, knip);
+                knip.plugins.insert(key.to_string(), plugin);
+            }
             _ => knip.left_out.push(format!("{at}{key}")),
         }
     }
+}
+
+/// A Knip plugin's setting: `true`, `false`, or its `config` and `entry`, paths or arrays of
+/// them. Any other option, or a value of another type, is left out.
+fn plugin(name: &str, value: &serde_json::Value, knip: &mut Knip) -> serde_json::Value {
+    let empty = serde_json::Map::new();
+    if value.is_boolean() {
+        return value.clone();
+    }
+    let mut options = serde_json::Map::new();
+    for (option, paths) in value.as_object().unwrap_or(&empty) {
+        let paths = crate::plugins::names(paths);
+        match option.as_str() {
+            "config" | "entry" if !paths.is_empty() => {
+                let paths: Vec<&str> = paths.iter().map(|p| p.trim_start_matches("./")).collect();
+                options.insert(option.clone(), serde_json::json!(paths));
+            }
+            _ => knip.left_out.push(format!("{name}.{option}")),
+        }
+    }
+    serde_json::Value::Object(options)
 }
 
 /// What `init` wrote.
@@ -257,6 +284,9 @@ pub fn init(root: &Path) -> Result<Created, String> {
     }
     if !knip.ignore_files.is_empty() {
         config["ignore"] = serde_json::json!(knip.ignore_files);
+    }
+    if !knip.plugins.is_empty() {
+        config["plugins"] = serde_json::Value::Object(knip.plugins);
     }
     if !knip.rules.is_empty() {
         config["rules"] = serde_json::Value::Object(knip.rules);
@@ -445,6 +475,11 @@ mod tests {
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
                     "rules": { "types": "off", "dependencies": "warn", "nsTypes": "warn", "files": 1, "optionalPeerDependencies": "off" },
+                    "jest": { "config": "config/jest.config.js", "entry": ["test/**/*.it.js"], "project": ["src/**"] },
+                    "vitest": false,
+                    "mocha": true,
+                    "webpack": { "config": 1 },
+                    "unknown-plugin": false,
                 }"#,
             ),
         ]);
@@ -459,6 +494,12 @@ mod tests {
                 },
                 "dependencies": { "ignore": ["left-pad"] },
                 "ignore": ["dist/**"],
+                "plugins": {
+                    "jest": { "config": ["config/jest.config.js"], "entry": ["test/**/*.it.js"] },
+                    "mocha": true,
+                    "vitest": false,
+                    "webpack": {}
+                },
                 "rules": {
                     "namespace-export": "warn",
                     "optional-peer-import": "off",
@@ -470,7 +511,14 @@ mod tests {
         assert_eq!(created.from.as_deref(), Some("knip.jsonc"));
         assert_eq!(
             created.left_out,
-            ["entry docs/{styles,print}.scss", "rules.files"].map(String::from)
+            [
+                "entry docs/{styles,print}.scss",
+                "rules.files",
+                "jest.project",
+                "webpack.config",
+                "unknown-plugin"
+            ]
+            .map(String::from)
         );
     }
 

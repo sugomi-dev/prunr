@@ -22,12 +22,11 @@
       "$ref": "#/$defs/Exports"
     },
     "plugins": {
-      "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after.",
+      "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after. Options in place of `true` turn\nit on too, and name its configuration files and entries.",
       "type": "object",
       "additionalProperties": {
-        "type": "boolean"
-      },
-      "default": {}
+        "$ref": "#/$defs/Plugin"
+      }
     },
     "ignore": {
       "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
@@ -112,6 +111,40 @@
           "description": "Report an export that only its own file uses (`export const a = 1; f(a)`): the value is\nused, but the `export` is not. Off by default. `prunr fix` leaves these alone.",
           "type": "boolean",
           "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Plugin": {
+      "description": "A plugin turned off or on, or on with options.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/PluginOptions"
+        }
+      ]
+    },
+    "PluginOptions": {
+      "description": "Where a plugin finds what the tool loads, when it is not where the tool looks by default.",
+      "type": "object",
+      "properties": {
+        "config": {
+          "description": "The tool's configuration files, relative to the package, read in place of the ones the\nplugin looks for by name (`jest.config.*`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "entry": {
+          "description": "Globs of the files the tool runs, relative to the package: test code, or production\nentries with a trailing `!` (`src/worker.ts!`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       },
       "additionalProperties": false

@@ -772,8 +772,9 @@ impl Project {
         Self::load_with(root, &BTreeMap::new())
     }
 
-    /// `load`, with plugins turned off or on by name (the `plugins` of `prunr.json`).
-    pub fn load_with(root: &Path, plugins: &BTreeMap<String, bool>) -> Result<Self, ProjectError> {
+    /// `load`, with plugins turned off or on by name, or given options (the `plugins` of
+    /// `prunr.json`).
+    pub fn load_with(root: &Path, plugins: &crate::config::Plugins) -> Result<Self, ProjectError> {
         let root = crate::resolve::canonical(root);
         // The repository's files, walked once: the packages, the plugins and the sources come
         // from them.

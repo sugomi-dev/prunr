@@ -26,9 +26,10 @@ pub struct Config {
     #[serde(default)]
     pub exports: Exports,
     /// Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:
-    /// each one is turned on by the package it is named after.
+    /// each one is turned on by the package it is named after. Options in place of `true` turn
+    /// it on too, and name its configuration files and entries.
     #[serde(default)]
-    pub plugins: std::collections::BTreeMap<String, bool>,
+    pub plugins: Plugins,
     /// Files whose findings are never reported, as paths or globs (generated code, vendored
     /// files). They are still part of the graph: what they use stays used.
     #[serde(default)]
@@ -81,6 +82,44 @@ pub struct WorkspaceEntries {
     /// Its test code.
     #[serde(default)]
     pub test: Vec<String>,
+}
+
+/// What `prunr.json` says about each plugin, by name.
+pub type Plugins = std::collections::BTreeMap<String, Plugin>;
+
+/// A plugin turned off or on, or on with options.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Plugin {
+    Toggle(bool),
+    Options(PluginOptions),
+}
+
+/// Where a plugin finds what the tool loads, when it is not where the tool looks by default.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginOptions {
+    /// The tool's configuration files, relative to the package, read in place of the ones the
+    /// plugin looks for by name (`jest.config.*`).
+    #[serde(default)]
+    pub config: Vec<String>,
+    /// Globs of the files the tool runs, relative to the package: test code, or production
+    /// entries with a trailing `!` (`src/worker.ts!`).
+    #[serde(default)]
+    pub entry: Vec<String>,
+}
+
+impl Plugin {
+    pub fn enabled(&self) -> bool {
+        !matches!(self, Self::Toggle(false))
+    }
+
+    pub fn options(&self) -> Option<&PluginOptions> {
+        match self {
+            Self::Options(options) => Some(options),
+            Self::Toggle(_) => None,
+        }
+    }
 }
 
 /// The severity of each kind of finding the configuration sets; the others keep their own.
@@ -257,13 +296,34 @@ mod tests {
             r#"{ "entries": { "production": [] }, "plugins": { "jest": false, "@playwright/test": true } }"#,
         );
         let plugins = Config::load(dir.path()).unwrap().plugins;
-        assert!(!plugins["jest"]);
-        assert!(plugins["@playwright/test"]);
+        assert!(!plugins["jest"].enabled());
+        assert!(plugins["@playwright/test"].enabled());
+        assert_eq!(plugins["jest"].options(), None);
         let dir = project(r#"{ "entries": { "production": [] }, "plugins": { "jets": false } }"#);
         assert_eq!(
             Config::load(dir.path()).unwrap_err().to_string(),
             "invalid prunr.json: unknown plugin `jets`"
         );
+    }
+
+    #[test]
+    fn plugin_options_turn_it_on_and_name_its_config_files_and_entries() {
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "plugins": { "jest": { "config": ["config/jest.json"], "entry": ["test/**/*.it.js"] }, "vitest": {} } }"#,
+        );
+        let plugins = Config::load(dir.path()).unwrap().plugins;
+        assert!(plugins["jest"].enabled() && plugins["vitest"].enabled());
+        let options = plugins["jest"].options().unwrap();
+        assert_eq!(options.config, ["config/jest.json"]);
+        assert_eq!(options.entry, ["test/**/*.it.js"]);
+        assert_eq!(
+            plugins["vitest"].options().unwrap(),
+            &PluginOptions::default()
+        );
+        let dir = project(
+            r#"{ "entries": { "production": [] }, "plugins": { "jest": { "configs": [] } } }"#,
+        );
+        assert!(Config::load(dir.path()).is_err());
     }
 
     #[test]

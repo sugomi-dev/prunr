@@ -1,0 +1,6 @@
+{
+  "name": "fixture",
+  "private": true,
+  "scripts": { "test": "JEST_CONFIG=config jest" },
+  "devDependencies": { "jest": "^29.0.0" }
+}

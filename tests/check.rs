@@ -273,6 +273,12 @@ fn a_negated_pattern_leaves_files_out_of_the_entries_or_the_ignored_files() {
 }
 
 #[test]
+fn a_plugin_reads_the_config_files_and_entries_its_options_name() {
+    let run = check("plugin-options");
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+}
+
+#[test]
 fn property_assignments_are_exports() {
     let run = check("exports-assignment");
     assert_eq!(run.code, 1);

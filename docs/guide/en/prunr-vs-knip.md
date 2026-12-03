@@ -40,7 +40,8 @@ finished object; prunr parses the file and reads what is written in it (literal 
 - **What it does not see:** the value of a config built by code, such as a plugin picked in an
   `if` or a list of entries read from a folder. Even there, paths quoted as text are read
   ([roadmap item 21](../../roadmap/21-paths-in-runtime-configs.md), in Portuguese); the rest you
-  declare in `entries` or `dependencies.ignore`.
+  declare in `entries`, `dependencies.ignore` or the plugin's options (`config` and `entry`, like
+  Knip's).
 
 ## Findings
 
@@ -70,6 +71,8 @@ Every false positive this check found in prunr became a fixture and a fix.
 - `--since <ref>`, a baseline and `--workspace <folder>` to adopt it on existing code.
 - `prunr fix --test-only`, which deletes what only tests use and lists the test imports it breaks.
 - `misplaced-dependency` (in `dependencies`, but only tests use it) and `circular-import`.
+- `namespace-export`, the equivalent of `nsExports`, sets apart what only the conservative mode
+  keeps alive: Knip reports those exports by default, prunr only when asked.
 - It runs without `node_modules` and without running the configs
   ([Reading without running](#reading-without-running)).
 
@@ -83,6 +86,7 @@ options only the command line passes (`mastra dev --dir`, `cdk --app`).
 
 ## What Knip has that prunr does not
 
-- Reporting exports inside namespaces.
+- `--cache`, which prunr does not need: a check takes milliseconds.
+- Plugin options other than `config` and `entry` (each one's `project`).
 
 See also [Migrating from Knip](migrating-from-knip.md).

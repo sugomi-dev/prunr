@@ -243,6 +243,26 @@ fn a_literal_key_or_a_test_of_a_namespace_uses_only_what_it_names() {
 }
 
 #[test]
+fn an_export_only_a_namespace_keeps_alive_is_reported_only_when_asked() {
+    let run = check("namespace-exports");
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let expected = "namespace-export      src/lib.js: alsoOnlyThroughTheNamespace\n\
+                    namespace-export      src/lib.js: onlyThroughTheNamespace\n";
+    let run = prunr(
+        "namespace-exports",
+        &["check", "--include", "namespace-export"],
+    );
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, format!("{expected}\nerrors: 2, warnings: 0\n"));
+    let run = prunr("namespace-exports-as-warnings", &["check"]);
+    assert_eq!(run.code, 0);
+    assert_eq!(
+        run.stdout,
+        "namespace-export      src/lib.js: unused (warning)\n\nerrors: 0, warnings: 1\n"
+    );
+}
+
+#[test]
 fn property_assignments_are_exports() {
     let run = check("exports-assignment");
     assert_eq!(run.code, 1);

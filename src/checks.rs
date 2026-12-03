@@ -53,6 +53,10 @@ pub enum Finding {
         #[serde(rename = "testOnly", default, skip_serializing_if = "is_false")]
         test_only: bool,
     },
+    /// An export no file names, kept alive only by a module used as a whole through a namespace
+    /// (`import * as ns` passed along, `Object.keys(ns)`, `ns[key]`). Off unless the `rules` or
+    /// `--include` ask for it.
+    NamespaceExport { file: FileId, symbol: String },
     /// Two or more exports of a file that are the same local binding (`export { a, a as b }`):
     /// whoever imports it picks one name, and the others are interface for nothing.
     DuplicateExport { file: FileId, exports: Vec<String> },
@@ -118,6 +122,7 @@ pub const KINDS: &[&str] = &[
     "unused-type",
     "unused-enum-member",
     "unused-class-member",
+    "namespace-export",
     "duplicate-export",
     "unused-import",
     "unused-ignore",
@@ -131,6 +136,9 @@ pub const KINDS: &[&str] = &[
     "unresolved-require",
     "unparsed-file",
 ];
+
+/// The kinds of findings that are not reported unless the `rules` or `--include` ask for them.
+pub const OFF_BY_DEFAULT: &[&str] = &["namespace-export"];
 
 /// Whether `kind` names a kind of finding.
 pub fn is_kind(kind: &str) -> bool {
@@ -165,18 +173,19 @@ impl Finding {
             Self::UnusedType { .. } => 2,
             Self::UnusedEnumMember { .. } => 3,
             Self::UnusedClassMember { .. } => 4,
-            Self::DuplicateExport { .. } => 5,
-            Self::UnusedImport { .. } => 6,
-            Self::UnusedIgnore { .. } => 7,
-            Self::UnusedDependency { .. } => 8,
-            Self::MisplacedDependency { .. } => 9,
-            Self::MissingBinary { .. } => 10,
-            Self::UnusedCatalogEntry { .. } => 11,
-            Self::MissingDependency { .. } => 12,
-            Self::OptionalPeerImport { .. } => 13,
-            Self::CircularImport { .. } => 14,
-            Self::UnresolvedRequire { .. } => 15,
-            Self::UnparsedFile { .. } => 16,
+            Self::NamespaceExport { .. } => 5,
+            Self::DuplicateExport { .. } => 6,
+            Self::UnusedImport { .. } => 7,
+            Self::UnusedIgnore { .. } => 8,
+            Self::UnusedDependency { .. } => 9,
+            Self::MisplacedDependency { .. } => 10,
+            Self::MissingBinary { .. } => 11,
+            Self::UnusedCatalogEntry { .. } => 12,
+            Self::MissingDependency { .. } => 13,
+            Self::OptionalPeerImport { .. } => 14,
+            Self::CircularImport { .. } => 15,
+            Self::UnresolvedRequire { .. } => 16,
+            Self::UnparsedFile { .. } => 17,
         };
         KINDS[index]
     }
@@ -190,6 +199,7 @@ impl Finding {
             | Self::UnusedType { file, .. }
             | Self::UnusedEnumMember { file, .. }
             | Self::UnusedClassMember { file, .. }
+            | Self::NamespaceExport { file, .. }
             | Self::DuplicateExport { file, .. }
             | Self::UnusedImport { file, .. }
             | Self::UnusedIgnore { file, .. }
@@ -329,6 +339,7 @@ pub fn check_with(
         | Finding::UnusedType { file, .. }
         | Finding::UnusedEnumMember { file, .. }
         | Finding::UnusedClassMember { file, .. }
+        | Finding::NamespaceExport { file, .. }
         | Finding::DuplicateExport { file, .. }
         | Finding::UnusedImport { file, .. }
         | Finding::UnusedIgnore { file, .. }
@@ -377,6 +388,7 @@ pub fn in_production(
         | Finding::UnusedType { .. }
         | Finding::UnusedEnumMember { .. }
         | Finding::UnusedClassMember { .. }
+        | Finding::NamespaceExport { .. }
         | Finding::DuplicateExport { .. }
         | Finding::MisplacedDependency { .. } => true,
         Finding::UnusedImport { file, .. }
@@ -528,6 +540,16 @@ fn unused_exports(
                     .any(|u| covers(u, path, facts.default_export))
             })
         };
+        // Used by name: by a use other than the module as a whole. A default export is the
+        // module itself, so using it whole names it.
+        let named_by = |uses: &Uses, path: &[String]| {
+            uses.get(id).is_some_and(|incoming| {
+                incoming.iter().any(|u| {
+                    (facts.default_export || !u.path.is_empty() || !u.whole)
+                        && covers(u, path, facts.default_export)
+                })
+            })
+        };
         let unused_ignore = |line: u32| Finding::UnusedIgnore {
             file: id.clone(),
             line,
@@ -551,6 +573,16 @@ fn unused_exports(
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);
+                // An export the module's namespace keeps alive, and nothing names.
+                let by_namespace = !(entry || internal || registered)
+                    && export.path.len() == 1
+                    && !named_by(&live_uses, &export.path);
+                if by_namespace && ignore.is_none() && facts.ignore_file.is_none() {
+                    findings.push(Finding::NamespaceExport {
+                        file: id.clone(),
+                        symbol: export.path.join("."),
+                    });
+                }
                 if let Some(Ignore::NextLine(line)) = ignore
                     && !duplicated.contains(&export.path)
                 {
@@ -999,6 +1031,10 @@ mod tests {
                 symbol: symbol(),
                 test_only: false,
             },
+            Finding::NamespaceExport {
+                file: file(),
+                symbol: symbol(),
+            },
             Finding::DuplicateExport {
                 file: file(),
                 exports: vec![],
@@ -1063,13 +1099,16 @@ mod tests {
     #[test]
     fn a_finding_is_about_its_file_every_file_of_a_cycle_or_none() {
         let files: Vec<usize> = every_kind().iter().map(|f| f.files().len()).collect();
-        assert_eq!(files, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 3, 1, 1]);
+        assert_eq!(
+            files,
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 3, 1, 1]
+        );
     }
 
     #[test]
     fn rules_make_a_kind_a_warning_or_an_error() {
         let findings = every_kind();
-        let (cycle, unparsed) = (&findings[14], &findings[16]);
+        let (cycle, unparsed) = (&findings[15], &findings[17]);
         let none = Rules::new();
         assert!(!cycle.is_warning_under(&none) && unparsed.is_warning_under(&none));
         let rules: Rules = [

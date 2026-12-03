@@ -61,9 +61,9 @@ const KNIP_ISSUES: &[(&str, &str)] = &[
     ("binaries", "missing-binary"),
     ("unresolved", "unresolved-require"),
     ("exports", "unused-export"),
-    ("nsExports", "unused-export"),
+    ("nsExports", "namespace-export"),
     ("types", "unused-type"),
-    ("nsTypes", "unused-type"),
+    ("nsTypes", "namespace-export"),
     ("enumMembers", "unused-enum-member"),
     ("classMembers", "unused-class-member"),
     ("duplicates", "duplicate-export"),
@@ -167,7 +167,7 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
                         .as_str()
                         .filter(|s| ["error", "warn", "off"].contains(s));
                     match (kind, severity) {
-                        // Two issue types of one kind (`types` and `nsTypes`): the first wins.
+                        // Two issue types of one kind (`nsExports` and `nsTypes`): the first wins.
                         (Some((_, kind)), Some(severity)) => {
                             knip.rules.entry(*kind).or_insert(severity.into());
                         }
@@ -442,7 +442,7 @@ mod tests {
                     "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**", "docs/{styles,print}.scss", "pages/**/*.vue", "*.{js,cjs}"],
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
-                    "rules": { "types": "off", "dependencies": "warn", "nsTypes": "off", "files": 1, "optionalPeerDependencies": "off" },
+                    "rules": { "types": "off", "dependencies": "warn", "nsTypes": "warn", "files": 1, "optionalPeerDependencies": "off" },
                 }"#,
             ),
         ]);
@@ -458,6 +458,7 @@ mod tests {
                 "dependencies": { "ignore": ["left-pad"] },
                 "ignore": ["dist/**"],
                 "rules": {
+                    "namespace-export": "warn",
                     "optional-peer-import": "off",
                     "unused-dependency": "warn",
                     "unused-type": "off"

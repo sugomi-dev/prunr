@@ -69,6 +69,11 @@ impl<'a> Kinds<'a> {
     fn picks(&self, kind: &str) -> bool {
         (self.include.is_empty() || self.include.contains(&kind)) && !self.exclude.contains(&kind)
     }
+
+    /// Whether `--include` names `kind`, which turns on a kind that is off by default.
+    fn names(&self, kind: &str) -> bool {
+        self.include.contains(&kind)
+    }
 }
 
 struct CheckOptions<'a> {
@@ -205,7 +210,8 @@ fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
     Some(options)
 }
 
-/// Whether a finding is reported: its kind is picked and not turned `off` in the rules, and
+/// Whether a finding is reported: its kind is picked and not turned `off` in the rules (one
+/// that is off by default must be turned on by them or named by `--include`), and
 /// it is not only about files the `ignore` of `prunr.json` matches.
 fn reported<'a>(
     config: &'a Config,
@@ -215,8 +221,11 @@ fn reported<'a>(
     move |finding| {
         let kind = finding.kind();
         let files = finding.files();
+        let severity = config.rules.get(kind);
+        let off_by_default = crate::checks::OFF_BY_DEFAULT.contains(&kind);
         kinds.picks(kind)
-            && config.rules.get(kind) != Some(&crate::config::Severity::Off)
+            && severity != Some(&crate::config::Severity::Off)
+            && (!off_by_default || severity.is_some() || kinds.names(kind))
             && (files.is_empty() || !files.iter().all(|file| ignored.contains(*file)))
     }
 }

@@ -7,18 +7,22 @@ Coming from Knip, `prunr init` translates its config (`knip.json`, `knip.jsonc`,
 `knip.config.ts`... or the `knip` key of `package.json`, read without being executed):
 
 - `entry` becomes `entries.production`, or `entries.test` when the pattern is a test one
-  (`test/**/*.test.ts`); the trailing `!`, which marks production in Knip, is dropped;
+  (`test/**/*.test.ts`); the trailing `!`, which marks production in Knip, is dropped, and a
+  negated pattern (`!src/gen/**`) stays negated;
 - the `entry` of each package in `workspaces` gets its folder in front;
 - `ignoreDependencies` becomes `dependencies.ignore`;
 - `ignore` becomes `ignore`, with the package's folder in front when it is inside `workspaces`;
 - the root `rules` become `rules`, with each Knip issue type swapped for the matching finding:
   `files` → `unused-file`, `dependencies` and `devDependencies` → `unused-dependency`,
   `unlisted` → `missing-dependency`, `binaries` → `missing-binary`, `unresolved` →
-  `unresolved-require`, `exports` and `nsExports` → `unused-export`, `types` and `nsTypes` →
-  `unused-type`, `enumMembers` → `unused-enum-member`, `classMembers` → `unused-class-member`,
-  `duplicates` → `duplicate-export` and `catalog` → `unused-catalog-entry`.
+  `unresolved-require`, `exports` → `unused-export`, `types` → `unused-type`, `nsExports` and
+  `nsTypes` → `namespace-export`, `enumMembers` → `unused-enum-member`, `classMembers` →
+  `unused-class-member`, `duplicates` → `duplicate-export` and `catalog` →
+  `unused-catalog-entry`;
+- a root plugin with the name of one of prunr's (`jest`, `mocha`, `webpack`...) becomes
+  `plugins`: `true`, `false`, or its `config` and `entry`.
 
-What has no equivalent (`project`, plugin options, negated patterns, an issue type with no
+What has no equivalent (`project`, other plugin options, an issue type with no
 matching finding or with a severity that is not a string, the `rules` inside a `workspaces`
 package) is listed after `created prunr.json from knip.json`, for you to decide: prunr reads
 every source file, and a file that is unused on purpose needs a `// prunr-ignore-file`. See
@@ -51,15 +55,16 @@ every source file, and a file that is unused on purpose needs a `// prunr-ignore
 | `$schema` | no | The file's JSON Schema, for autocompletion and validation in the editor. |
 | `entries.test` | no | Paths or globs of the test code, including helpers and mocks. Test code is never reported, and what only it reaches is dead in production. With Jest or Vitest, list only what the runner does not find on its own. |
 | `dependencies.ignore` | no | Packages left out of the dependency checks: those loaded in a way neither the graph nor the `scripts` show (a plugin named in another tool's config file). |
-| `plugins` | no | Plugins turned off (`false`) or on (`true`) by name, as in `{ "jest": false, "mocha": true }`: each one turns itself on when `package.json` declares its package, and this key takes precedence. The name is that of the package that turns it on (`jest`, `@playwright/test`, `eslint`, the ones listed in [Frameworks](frameworks.md)); an unknown name is an error. |
+| `plugins` | no | Plugins turned off (`false`) or on (`true`) by name, as in `{ "jest": false, "mocha": true }`: each one turns itself on when `package.json` declares its package, and this key takes precedence. The name is that of the package that turns it on (`jest`, `@playwright/test`, `eslint`, the ones listed in [Frameworks](frameworks.md)); an unknown name is an error. Options in place of `true` turn the plugin on too: `{ "jest": { "config": ["config/jest.config.js"], "entry": ["test/**/*.it.js"] } }`. `config` are the tool's config files, read in place of the ones the plugin looks for by name (`jest.config.*`); `entry` are globs of the files it runs, test code, or production entries with a trailing `!` (`src/worker.ts!`). Both are relative to the package. |
 | `ignore` | no | Paths or globs of files whose findings are never reported (generated code, vendored files). They stay in the graph: what they use is still used. A dependency finding is never ignored by this key, and a `circular-import` only when every file of the cycle is in it. For a single export or file, prefer a comment ([Ignoring in code](ignore.md)). |
-| `rules` | no | The severity of each kind of finding, as in `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reports and fails the check, `warn` reports without failing, `off` does not report. The kinds left out keep their own (`unresolved-require` and `unparsed-file` are warnings, the rest are errors), and `error` also turns those two warnings into errors. An unknown kind is an error. The names are in [Findings](checks.md). |
+| `rules` | no | The severity of each kind of finding, as in `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reports and fails the check, `warn` reports without failing, `off` does not report. The kinds left out keep their own (`unresolved-require` and `unparsed-file` are warnings, the rest are errors), and `error` also turns those two warnings into errors. `namespace-export` is off by default: `error` or `warn` turn it on. An unknown kind is an error. The names are in [Findings](checks.md). |
 | `exports.reportUsedInFile` | no | `true` reports as `unused-export` (or `unused-type`) an export only its own file uses (`export const a = 1; f(a)`): the value is used, the `export` is not. Off by default. `prunr fix` leaves these alone: removing the export would remove what the file uses. |
 | `workspaces` | no | Options of a package of the monorepo, by its folder: `{ "packages/api": { "entries": { "production": ["src/main.ts"] }, "ignore": ["src/gen/**"], "dependencies": { "ignore": ["pg-native"] } } }`. The paths are relative to the folder, and the ignored dependencies apply only in that package. A folder that is not a package of the repository is an error. See [Monorepos](monorepos.md). |
 | `baseline` | no | Baseline file, relative to the root. See [CI and legacy code](ci.md#adopting-on-legacy-code). |
 
-Paths and globs are relative to the root; in a glob, `*` does not cross `/` and `**` does. Each
-entry must match at least one source file (`.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts`
+Paths and globs are relative to the root; in a glob, `*` does not cross `/` and `**` does. A
+pattern with a leading `!` takes files out of what the others match, in `entries` and in `ignore`
+(`["src/**/*.ts", "!src/gen/**"]`). Each other entry must match at least one source file (`.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts`
 or `.tsx`).
 
 An option only goes into the file when some feature needs it. An unknown key is an error, so a

@@ -772,8 +772,9 @@ impl Project {
         Self::load_with(root, &BTreeMap::new())
     }
 
-    /// `load`, with plugins turned off or on by name (the `plugins` of `prunr.json`).
-    pub fn load_with(root: &Path, plugins: &BTreeMap<String, bool>) -> Result<Self, ProjectError> {
+    /// `load`, with plugins turned off or on by name, or given options (the `plugins` of
+    /// `prunr.json`).
+    pub fn load_with(root: &Path, plugins: &crate::config::Plugins) -> Result<Self, ProjectError> {
         let root = crate::resolve::canonical(root);
         // The repository's files, walked once: the packages, the plugins and the sources come
         // from them.
@@ -1300,25 +1301,40 @@ impl Project {
         }
     }
 
-    /// The files that entry paths or globs (relative to the root) name. Each must name at least
-    /// one project file.
+    /// The files that entry paths or globs (relative to the root) name, without those a
+    /// negated one (`!src/gen/**`) names. Each other one must name at least one project file.
     pub fn entries(&self, patterns: &[String]) -> Result<BTreeSet<FileId>, String> {
         let mut entries = BTreeSet::new();
-        for pattern in patterns {
+        for pattern in patterns.iter().filter(|p| !p.starts_with('!')) {
             let matched = self.entry(pattern)?;
             if matched.is_empty() {
                 return Err(format!("entry matches no source file: {pattern}"));
             }
             entries.extend(matched);
         }
-        Ok(entries)
+        self.without_negated(entries, patterns)
     }
 
-    /// The files any of the paths or globs match, none of them required to match.
+    /// The files any of the paths or globs match, none of them required to match, without
+    /// those a negated one names.
     pub fn matching(&self, patterns: &[String]) -> Result<BTreeSet<FileId>, String> {
         let mut files = BTreeSet::new();
-        for pattern in patterns {
+        for pattern in patterns.iter().filter(|p| !p.starts_with('!')) {
             files.extend(self.entry(pattern)?);
+        }
+        self.without_negated(files, patterns)
+    }
+
+    /// `files` without those the negated patterns among `patterns` name.
+    fn without_negated(
+        &self,
+        mut files: BTreeSet<FileId>,
+        patterns: &[String],
+    ) -> Result<BTreeSet<FileId>, String> {
+        for pattern in patterns.iter().filter_map(|p| p.strip_prefix('!')) {
+            for file in self.entry(pattern)? {
+                files.remove(&file);
+            }
         }
         Ok(files)
     }

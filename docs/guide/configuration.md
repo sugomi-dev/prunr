@@ -7,19 +7,22 @@ Vindo do Knip, o `prunr init` traduz a config dele (`knip.json`, `knip.jsonc`, `
 `knip.config.ts`... ou a chave `knip` do `package.json`, lida sem ser executada):
 
 - `entry` vira `entries.production`, ou `entries.test` quando o padrão é de teste
-  (`test/**/*.test.ts`); o `!` no fim, que marca produção no Knip, sai;
+  (`test/**/*.test.ts`); o `!` no fim, que marca produção no Knip, sai, e um padrão negado
+  (`!src/gen/**`) continua negado;
 - as `entry` de cada pacote em `workspaces` ganham a pasta dele na frente;
 - `ignoreDependencies` vira `dependencies.ignore`;
 - `ignore` vira `ignore`, com a pasta do pacote na frente quando está dentro de `workspaces`;
 - as `rules` da raiz viram `rules`, com cada tipo de problema do Knip trocado pelo achado
   equivalente: `files` → `unused-file`, `dependencies` e `devDependencies` →
   `unused-dependency`, `unlisted` → `missing-dependency`, `binaries` → `missing-binary`,
-  `unresolved` → `unresolved-require`, `exports` e `nsExports` → `unused-export`, `types` e
-  `nsTypes` → `unused-type`, `enumMembers` → `unused-enum-member`, `classMembers` →
+  `unresolved` → `unresolved-require`, `exports` → `unused-export`, `types` → `unused-type`,
+  `nsExports` e `nsTypes` → `namespace-export`, `enumMembers` → `unused-enum-member`, `classMembers` →
   `unused-class-member`, `duplicates` → `duplicate-export` e `catalog` →
-  `unused-catalog-entry`.
+  `unused-catalog-entry`;
+- um plugin da raiz com o mesmo nome de um do prunr (`jest`, `mocha`, `webpack`...) vira
+  `plugins`: `true`, `false`, ou o `config` e o `entry` dele.
 
-O que não tem equivalente (`project`, as opções dos plugins, os padrões negados, um tipo de
+O que não tem equivalente (`project`, as outras opções dos plugins, um tipo de
 problema sem achado correspondente ou com severidade que não é texto, as `rules` de dentro de um
 pacote de `workspaces`) sai listado depois de `created prunr.json from knip.json`, para você
 decidir: o prunr lê todo arquivo-fonte, e um arquivo de propósito sem uso pede um
@@ -52,15 +55,16 @@ decidir: o prunr lê todo arquivo-fonte, e um arquivo de propósito sem uso pede
 | `$schema` | não | O JSON Schema do arquivo, para autocompletar e validar no editor. |
 | `entries.test` | não | Caminhos ou globs do código de teste, incluindo helpers e mocks. Código de teste nunca é reportado, e o que só ele alcança está morto em produção. Com Jest ou Vitest, liste só o que o runner não acha sozinho. |
 | `dependencies.ignore` | não | Pacotes que ficam de fora das verificações de dependência: os carregados de um jeito que nem o grafo nem os `scripts` mostram (um plugin citado no arquivo de configuração de outra ferramenta). |
-| `plugins` | não | Plugins desligados (`false`) ou ligados (`true`) pelo nome, como em `{ "jest": false, "mocha": true }`: cada um se liga sozinho quando o `package.json` declara o pacote dele, e esta chave vale mais. O nome é o do pacote que o liga (`jest`, `@playwright/test`, `eslint`, os da lista em [Frameworks](frameworks.md)); um nome desconhecido é erro. |
+| `plugins` | não | Plugins desligados (`false`) ou ligados (`true`) pelo nome, como em `{ "jest": false, "mocha": true }`: cada um se liga sozinho quando o `package.json` declara o pacote dele, e esta chave vale mais. O nome é o do pacote que o liga (`jest`, `@playwright/test`, `eslint`, os da lista em [Frameworks](frameworks.md)); um nome desconhecido é erro. Em vez de `true`, opções também ligam o plugin: `{ "jest": { "config": ["config/jest.config.js"], "entry": ["test/**/*.it.js"] } }`. `config` são os arquivos de configuração da ferramenta, lidos no lugar dos que o plugin procura pelo nome (`jest.config.*`); `entry` são globs dos arquivos que ela roda, código de teste, ou entradas de produção com um `!` no fim (`src/worker.ts!`). Os dois são relativos ao pacote. |
 | `ignore` | não | Caminhos ou globs de arquivos cujos achados nunca são reportados (código gerado, arquivos copiados de terceiros). Eles continuam no grafo: o que usam segue usado. Um achado de dependência nunca é ignorado por esta chave, e um `circular-import` só quando todos os arquivos do ciclo estão nela. Para um export ou um arquivo só, prefira um comentário ([Ignorar no código](ignore.md)). |
-| `rules` | não | A severidade de cada tipo de achado, como em `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reporta e falha o check, `warn` reporta sem falhar, `off` não reporta. Os tipos que ficam de fora mantêm a própria (`unresolved-require` e `unparsed-file` são avisos, o resto é erro), e `error` também transforma esses dois avisos em erro. Um tipo desconhecido é erro. Os nomes estão em [Achados](checks.md). |
+| `rules` | não | A severidade de cada tipo de achado, como em `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reporta e falha o check, `warn` reporta sem falhar, `off` não reporta. Os tipos que ficam de fora mantêm a própria (`unresolved-require` e `unparsed-file` são avisos, o resto é erro), e `error` também transforma esses dois avisos em erro. O `namespace-export` vem desligado: `error` ou `warn` o ligam. Um tipo desconhecido é erro. Os nomes estão em [Achados](checks.md). |
 | `exports.reportUsedInFile` | não | `true` reporta como `unused-export` (ou `unused-type`) um export que só o próprio arquivo usa (`export const a = 1; f(a)`): o valor é usado, o `export` não. Desligado por padrão. O `prunr fix` não mexe nesses: remover o export removeria o que o arquivo usa. |
 | `workspaces` | não | Opções de um pacote do monorepo, pela pasta dele: `{ "packages/api": { "entries": { "production": ["src/main.ts"] }, "ignore": ["src/gen/**"], "dependencies": { "ignore": ["pg-native"] } } }`. Os caminhos são relativos à pasta, e as dependências ignoradas valem só naquele pacote. Uma pasta que não é pacote do repositório é erro. Veja [Monorepos](monorepos.md). |
 | `baseline` | não | Arquivo de baseline, relativo à raiz. Veja [CI e código legado](ci.md#adotando-num-código-legado). |
 
-Caminhos e globs são relativos à raiz; num glob, `*` não atravessa `/` e `**` atravessa. Cada
-entrada precisa casar com pelo menos um arquivo-fonte (`.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`,
+Caminhos e globs são relativos à raiz; num glob, `*` não atravessa `/` e `**` atravessa. Um
+padrão com `!` na frente tira arquivos dos que os outros casam, em `entries` e em `ignore`
+(`["src/**/*.ts", "!src/gen/**"]`). Cada outra entrada precisa casar com pelo menos um arquivo-fonte (`.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`,
 `.mts` ou `.tsx`).
 
 Uma opção só entra no arquivo quando alguma funcionalidade precisa dela. Uma chave desconhecida é

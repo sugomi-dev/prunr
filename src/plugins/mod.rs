@@ -282,6 +282,9 @@ pub struct Contribution {
     /// Decorators that register the exported class they decorate with a framework, which uses
     /// it without an import: `(library, decorator)` (`("lit", "customElement")`).
     pub registering: Vec<(String, String)>,
+    /// The configuration files the options of the plugin contributing now name, read in place
+    /// of the ones it looks for by name.
+    configs: Vec<String>,
 }
 
 /// A name a tool maps to a file (`./src/lib/x`, relative to the package) or to a package.
@@ -556,14 +559,25 @@ pub const PLUGINS: &[&dyn Plugin] = &[
     &svelte_package::SveltePackage,
 ];
 
-/// What the plugins enabled in the project contribute. `toggles` turns a plugin off or on by
-/// name, whatever the project declares.
-pub fn contribution(context: &Context, toggles: &BTreeMap<String, bool>) -> Contribution {
+/// What the plugins enabled in the project contribute. `settings` turns a plugin off or on by
+/// name, whatever the project declares, and its options name its configuration files (read in
+/// place of the ones it looks for) and entries.
+pub fn contribution(context: &Context, settings: &crate::config::Plugins) -> Contribution {
     let mut contribution = Contribution::default();
     for plugin in PLUGINS {
-        let enabled = toggles.get(plugin.name()).copied();
-        if enabled.unwrap_or_else(|| plugin.enabled(context)) {
-            plugin.contribute(context, &mut contribution);
+        let setting = settings.get(plugin.name());
+        if !setting.map_or_else(|| plugin.enabled(context), |s| s.enabled()) {
+            continue;
+        }
+        let options = setting.and_then(|s| s.options());
+        contribution.configs = options.map(|o| o.config.clone()).unwrap_or_default();
+        plugin.contribute(context, &mut contribution);
+        contribution.configs.clear();
+        for glob in options.into_iter().flat_map(|o| &o.entry) {
+            match glob.strip_suffix('!') {
+                Some(glob) => contribution.production.push(glob.to_string()),
+                None => contribution.tests.push(glob.to_string()),
+            }
         }
     }
     contribution
@@ -694,8 +708,12 @@ impl Contribution {
     }
 
     /// The first configuration file named `<stem>.<extension>` at `root`, read as [`Self::read`]
-    /// does.
+    /// does; with options that name configuration files, the first of those that exists.
     fn config_file(&mut self, root: &Path, stems: &[&str]) -> Option<Value> {
+        if !self.configs.is_empty() {
+            let configs = self.configs.clone();
+            return configs.iter().find_map(|name| self.read(root, name));
+        }
         stems.iter().find_map(|stem| {
             CONFIG_EXTENSIONS
                 .iter()

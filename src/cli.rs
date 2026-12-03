@@ -13,7 +13,7 @@ use crate::report;
 
 pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
      | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] \
-     [--include <kinds>] [--exclude <kinds>] \
+     [--include <kinds>] [--exclude <kinds>] [--watch] \
      | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
      | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
      | prunr schema \
@@ -69,6 +69,11 @@ impl<'a> Kinds<'a> {
     fn picks(&self, kind: &str) -> bool {
         (self.include.is_empty() || self.include.contains(&kind)) && !self.exclude.contains(&kind)
     }
+
+    /// Whether `--include` names `kind`, which turns on a kind that is off by default.
+    fn names(&self, kind: &str) -> bool {
+        self.include.contains(&kind)
+    }
 }
 
 struct CheckOptions<'a> {
@@ -82,6 +87,8 @@ struct CheckOptions<'a> {
     since: Option<&'a str>,
     /// Only report the findings of the package of the repository in this directory.
     workspace: Option<&'a str>,
+    /// Check again after each change to the project's files (`--watch`).
+    watch: bool,
 }
 
 /// The options of `prunr check`, or `None` when they are not valid.
@@ -93,6 +100,7 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
         strict: false,
         since: None,
         workspace: None,
+        watch: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -109,6 +117,10 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
             }
             "--production" => {
                 options.production = true;
+                continue;
+            }
+            "--watch" => {
+                options.watch = true;
                 continue;
             }
             "--strict" => {
@@ -138,9 +150,13 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
 pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Write) -> u8 {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
-        ["check", rest @ ..] if let Some(options) = check_options(rest) => {
-            check_command(root, &options, out)
-        }
+        ["check", rest @ ..] if let Some(options) = check_options(rest) => match options.watch {
+            true => {
+                let changes = crate::watch::Changes::new(root, WATCH_INTERVAL);
+                watch_command(root, &options, out, changes)
+            }
+            false => check_command(root, &options, out),
+        },
         ["fix", rest @ ..] if let Some(options) = fix_options(rest) => {
             fix_command(root, &options, out)
         }
@@ -205,7 +221,8 @@ fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
     Some(options)
 }
 
-/// Whether a finding is reported: its kind is picked and not turned `off` in the rules, and
+/// Whether a finding is reported: its kind is picked and not turned `off` in the rules (one
+/// that is off by default must be turned on by them or named by `--include`), and
 /// it is not only about files the `ignore` of `prunr.json` matches.
 fn reported<'a>(
     config: &'a Config,
@@ -215,8 +232,11 @@ fn reported<'a>(
     move |finding| {
         let kind = finding.kind();
         let files = finding.files();
+        let severity = config.rules.get(kind);
+        let off_by_default = crate::checks::OFF_BY_DEFAULT.contains(&kind);
         kinds.picks(kind)
-            && config.rules.get(kind) != Some(&crate::config::Severity::Off)
+            && severity != Some(&crate::config::Severity::Off)
+            && (!off_by_default || severity.is_some() || kinds.names(kind))
             && (files.is_empty() || !files.iter().all(|file| ignored.contains(*file)))
     }
 }
@@ -312,6 +332,31 @@ fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> R
 
 /// How many rounds `prunr fix` makes at most: removing code can leave more code unused.
 const FIX_ROUNDS: usize = 10;
+
+/// How often `prunr check --watch` looks at the project's files.
+const WATCH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// `prunr check`, then again after each of the `changes`, the reports separated by a blank
+/// line. An error (a `prunr.json` being edited) is reported and the watch goes on.
+fn watch_command(
+    root: &Path,
+    options: &CheckOptions,
+    out: &mut impl Write,
+    changes: impl Iterator<Item = ()>,
+) -> Result<u8, String> {
+    watch_round(root, options, out);
+    for () in changes {
+        let _ = writeln!(out);
+        watch_round(root, options, out);
+    }
+    Ok(0)
+}
+
+fn watch_round(root: &Path, options: &CheckOptions, out: &mut impl Write) {
+    if let Err(message) = check_command(root, options, out) {
+        let _ = writeln!(out, "error: {message}");
+    }
+}
 
 fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Result<u8, String> {
     let (dry_run, kinds) = (options.dry_run, &options.kinds);

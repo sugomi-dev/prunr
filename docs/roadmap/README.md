@@ -54,6 +54,7 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 22. [Um pacote de cada vez num monorepo grande](22-one-package-at-a-time.md)
 - [x] 47. [Depois da paridade: corpus, editor e adoção](47-after-parity.md)
 - [x] 48. [`--strict` e os plugins do Knip](48-strict-and-knip-plugins.md)
+- [x] 49. [O que a comparação com o Knip ainda listava](49-after-knip-parity.md)
 
 ## Fase 1: credibilidade (concluída)
 
@@ -111,6 +112,8 @@ O que quem migra do Knip sente falta, para a troca não custar configuração ne
 - [x] Peers opcionais, exports usados no próprio arquivo, opções por pacote, `fix --format` e a
   extensão do VS Code ([46](46-knip-parity-rest.md)).
 - [x] `--strict` e os 161 plugins do Knip que faltavam ([48](48-strict-and-knip-plugins.md)).
+- [x] `namespace-export`, opções de plugin, `entry` negado, `check --watch` e menos modo
+  conservador ([49](49-after-knip-parity.md)).
 
 ## Decidido não fazer
 

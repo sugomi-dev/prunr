@@ -41,7 +41,8 @@ uma escolha, com os dois lados:
 - **O que ele não vê:** o valor de uma configuração montada por código, como um plugin escolhido
   num `if` ou uma lista de entradas lida de uma pasta. Mesmo nelas, os caminhos citados como
   texto são lidos ([item 21 do roadmap](../roadmap/21-paths-in-runtime-configs.md)); o resto
-  você declara em `entries` ou em `dependencies.ignore`.
+  você declara em `entries`, em `dependencies.ignore` ou nas opções do plugin (`config` e
+  `entry`, como as do Knip).
 
 ## Achados
 
@@ -73,6 +74,8 @@ Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma
 - `prunr fix --test-only`, que apaga o que só os testes usam e lista os imports de teste que
   quebram.
 - `misplaced-dependency` (em `dependencies`, mas só os testes usam) e `circular-import`.
+- `namespace-export`, o equivalente ao `nsExports`, separa o que só o modo conservador mantém
+  vivo: o Knip reporta esses exports por padrão, o prunr só quando pedido.
 - Roda sem `node_modules` e sem executar as configurações ([Ler sem executar](#ler-sem-executar)).
 
 ## Plugins
@@ -86,6 +89,7 @@ do `mastra dev`, o `--app` do `cdk`).
 
 ## O que o Knip tem a mais
 
-- O relatório de `exports` em namespaces.
+- O `--cache`, que no prunr não faz falta: um check leva milissegundos.
+- As opções de plugin além de `config` e `entry` (o `project` de cada um).
 
 Veja também [Migrando do Knip](en/migrating-from-knip.md).

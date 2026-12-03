@@ -283,7 +283,8 @@ pub(crate) fn position(finding: &Finding, project: &Project) -> (String, Option<
         Finding::UnusedExport { file, symbol, .. }
         | Finding::UnusedType { file, symbol, .. }
         | Finding::UnusedEnumMember { file, symbol, .. }
-        | Finding::UnusedClassMember { file, symbol, .. } => {
+        | Finding::UnusedClassMember { file, symbol, .. }
+        | Finding::NamespaceExport { file, symbol } => {
             let path: Vec<String> = symbol.split('.').map(str::to_string).collect();
             (file.clone(), facts(file).export_lines.get(&path).copied())
         }
@@ -447,6 +448,9 @@ fn describe(finding: &Finding) -> (&'static str, String) {
         }
         Finding::UnusedClassMember { file, symbol, .. } => {
             ("unused-class-member", format!("{file}: {symbol}"))
+        }
+        Finding::NamespaceExport { file, symbol } => {
+            ("namespace-export", format!("{file}: {symbol}"))
         }
         Finding::DuplicateExport { file, exports } => (
             "duplicate-export",

@@ -49,6 +49,8 @@ struct Knip {
     /// Its `ignore`: the files whose findings are not reported.
     ignore_files: Vec<String>,
     rules: serde_json::Map<String, serde_json::Value>,
+    /// Its plugins turned off or on, or given configuration files and entries.
+    plugins: serde_json::Map<String, serde_json::Value>,
     left_out: Vec<String>,
 }
 
@@ -61,9 +63,9 @@ const KNIP_ISSUES: &[(&str, &str)] = &[
     ("binaries", "missing-binary"),
     ("unresolved", "unresolved-require"),
     ("exports", "unused-export"),
-    ("nsExports", "unused-export"),
+    ("nsExports", "namespace-export"),
     ("types", "unused-type"),
-    ("nsTypes", "unused-type"),
+    ("nsTypes", "namespace-export"),
     ("enumMembers", "unused-enum-member"),
     ("classMembers", "unused-class-member"),
     ("duplicates", "duplicate-export"),
@@ -138,14 +140,16 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
             "$schema" => {}
             "entry" => {
                 for pattern in crate::plugins::names(value) {
-                    if pattern.starts_with('!') || !reads(pattern) {
+                    if !reads(pattern) {
                         knip.left_out.push(format!("{at}entry {pattern}"));
                         continue;
                     }
-                    // A trailing `!` marks a production entry in Knip.
+                    // A trailing `!` marks a production entry in Knip; a leading one, files that
+                    // are not entries.
                     let production = pattern.ends_with('!');
-                    let pattern = pattern.trim_end_matches('!').trim_start_matches("./");
-                    let pattern = format!("{prefix}{pattern}");
+                    let negated = if pattern.starts_with('!') { "!" } else { "" };
+                    let pattern = pattern.trim_matches('!').trim_start_matches("./");
+                    let pattern = format!("{negated}{prefix}{pattern}");
                     match production || !is_test(&pattern) {
                         true => knip.production.insert(pattern),
                         false => knip.test.insert(pattern),
@@ -167,7 +171,7 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
                         .as_str()
                         .filter(|s| ["error", "warn", "off"].contains(s));
                     match (kind, severity) {
-                        // Two issue types of one kind (`types` and `nsTypes`): the first wins.
+                        // Two issue types of one kind (`nsExports` and `nsTypes`): the first wins.
                         (Some((_, kind)), Some(severity)) => {
                             knip.rules.entry(*kind).or_insert(severity.into());
                         }
@@ -184,9 +188,34 @@ fn translate(config: &serde_json::Value, prefix: &str, at: &str, knip: &mut Knip
                     translate(workspace, &prefix, &format!("workspaces.{dir}."), knip);
                 }
             }
+            key if at.is_empty() && crate::plugins::PLUGINS.iter().any(|p| p.name() == key) => {
+                let plugin = plugin(key, value, knip);
+                knip.plugins.insert(key.to_string(), plugin);
+            }
             _ => knip.left_out.push(format!("{at}{key}")),
         }
     }
+}
+
+/// A Knip plugin's setting: `true`, `false`, or its `config` and `entry`, paths or arrays of
+/// them. Any other option, or a value of another type, is left out.
+fn plugin(name: &str, value: &serde_json::Value, knip: &mut Knip) -> serde_json::Value {
+    let empty = serde_json::Map::new();
+    if value.is_boolean() {
+        return value.clone();
+    }
+    let mut options = serde_json::Map::new();
+    for (option, paths) in value.as_object().unwrap_or(&empty) {
+        let paths = crate::plugins::names(paths);
+        match option.as_str() {
+            "config" | "entry" if !paths.is_empty() => {
+                let paths: Vec<&str> = paths.iter().map(|p| p.trim_start_matches("./")).collect();
+                options.insert(option.clone(), serde_json::json!(paths));
+            }
+            _ => knip.left_out.push(format!("{name}.{option}")),
+        }
+    }
+    serde_json::Value::Object(options)
 }
 
 /// What `init` wrote.
@@ -255,6 +284,9 @@ pub fn init(root: &Path) -> Result<Created, String> {
     }
     if !knip.ignore_files.is_empty() {
         config["ignore"] = serde_json::json!(knip.ignore_files);
+    }
+    if !knip.plugins.is_empty() {
+        config["plugins"] = serde_json::Value::Object(knip.plugins);
     }
     if !knip.rules.is_empty() {
         config["rules"] = serde_json::Value::Object(knip.rules);
@@ -442,7 +474,12 @@ mod tests {
                     "entry": ["src/server.ts!", "./scripts/*.ts", "test/**/*.test.ts", "!src/gen/**", "docs/{styles,print}.scss", "pages/**/*.vue", "*.{js,cjs}"],
                     "ignoreDependencies": ["left-pad", 1],
                     "ignore": ["dist/**"],
-                    "rules": { "types": "off", "dependencies": "warn", "nsTypes": "off", "files": 1, "optionalPeerDependencies": "off" },
+                    "rules": { "types": "off", "dependencies": "warn", "nsTypes": "warn", "files": 1, "optionalPeerDependencies": "off" },
+                    "jest": { "config": "config/jest.config.js", "entry": ["test/**/*.it.js"], "project": ["src/**"] },
+                    "vitest": false,
+                    "mocha": true,
+                    "webpack": { "config": 1 },
+                    "unknown-plugin": false,
                 }"#,
             ),
         ]);
@@ -452,12 +489,19 @@ mod tests {
             serde_json::json!({
                 "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
                 "entries": {
-                    "production": ["*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
+                    "production": ["!src/gen/**", "*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
                 },
                 "dependencies": { "ignore": ["left-pad"] },
                 "ignore": ["dist/**"],
+                "plugins": {
+                    "jest": { "config": ["config/jest.config.js"], "entry": ["test/**/*.it.js"] },
+                    "mocha": true,
+                    "vitest": false,
+                    "webpack": {}
+                },
                 "rules": {
+                    "namespace-export": "warn",
                     "optional-peer-import": "off",
                     "unused-dependency": "warn",
                     "unused-type": "off"
@@ -468,9 +512,11 @@ mod tests {
         assert_eq!(
             created.left_out,
             [
-                "entry !src/gen/**",
                 "entry docs/{styles,print}.scss",
-                "rules.files"
+                "rules.files",
+                "jest.project",
+                "webpack.config",
+                "unknown-plugin"
             ]
             .map(String::from)
         );

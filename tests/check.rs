@@ -233,6 +233,52 @@ fn a_namespace_require_uses_only_the_members_it_reads() {
 }
 
 #[test]
+fn a_literal_key_or_a_test_of_a_namespace_uses_only_what_it_names() {
+    let run = check("namespace-literal-keys");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-export         math.js: sub\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn an_export_only_a_namespace_keeps_alive_is_reported_only_when_asked() {
+    let run = check("namespace-exports");
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+    let expected = "namespace-export      src/lib.js: alsoOnlyThroughTheNamespace\n\
+                    namespace-export      src/lib.js: onlyThroughTheNamespace\n";
+    let run = prunr(
+        "namespace-exports",
+        &["check", "--include", "namespace-export"],
+    );
+    assert_eq!(run.code, 1);
+    assert_eq!(run.stdout, format!("{expected}\nerrors: 2, warnings: 0\n"));
+    let run = prunr("namespace-exports-as-warnings", &["check"]);
+    assert_eq!(run.code, 0);
+    assert_eq!(
+        run.stdout,
+        "namespace-export      src/lib.js: unused (warning)\n\nerrors: 0, warnings: 1\n"
+    );
+}
+
+#[test]
+fn a_negated_pattern_leaves_files_out_of_the_entries_or_the_ignored_files() {
+    let run = check("negated-entries");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/gen/schema.js\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_plugin_reads_the_config_files_and_entries_its_options_name() {
+    let run = check("plugin-options");
+    assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));
+}
+
+#[test]
 fn property_assignments_are_exports() {
     let run = check("exports-assignment");
     assert_eq!(run.code, 1);
@@ -523,7 +569,7 @@ fn an_unknown_command_is_a_usage_error() {
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
             "{args:?}"
         );
     }
@@ -2659,4 +2705,29 @@ fn ember_and_marko_files_are_entries_and_svelte_package_maps_its_build_to_src_li
          \n\
          errors: 3, warnings: 0\n"
     );
+}
+
+#[test]
+fn watch_checks_again_after_each_change_until_prunr_json_is_gone() {
+    use std::io::{BufRead, BufReader};
+    let dir = copy("clean");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_prunr"))
+        .args(["check", "--watch"])
+        .current_dir(dir.path())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut next_line = || lines.next().unwrap().unwrap();
+    assert_eq!(next_line(), "No findings.");
+    std::fs::write(dir.path().join("orphan.js"), "module.exports = 1;\n").unwrap();
+    assert_eq!(next_line(), "");
+    assert_eq!(next_line(), "unused-file           orphan.js");
+    assert_eq!(next_line(), "");
+    assert_eq!(next_line(), "errors: 1, warnings: 0");
+    std::fs::write(dir.path().join("prunr.json"), "{").unwrap();
+    assert_eq!(next_line(), "");
+    assert!(next_line().starts_with("error: invalid prunr.json"));
+    std::fs::remove_file(dir.path().join("prunr.json")).unwrap();
+    assert!(child.wait().unwrap().success());
 }

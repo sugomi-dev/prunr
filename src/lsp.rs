@@ -268,7 +268,8 @@ fn span(text: &str, finding: &Finding) -> (usize, usize) {
         Finding::UnusedExport { symbol, .. }
         | Finding::UnusedType { symbol, .. }
         | Finding::UnusedEnumMember { symbol, .. }
-        | Finding::UnusedClassMember { symbol, .. } => symbol.rsplit('.').next(),
+        | Finding::UnusedClassMember { symbol, .. }
+        | Finding::NamespaceExport { symbol, .. } => symbol.rsplit('.').next(),
         Finding::UnusedImport { name, .. } => Some(name.as_str()),
         Finding::UnusedDependency { package, .. }
         | Finding::MisplacedDependency { package, .. }

@@ -34,10 +34,11 @@ back to the runner's defaults; cover the rest with `entries.test`. `testRegex` i
 
 prunr reads configs without executing them. A config built at runtime (a function that returns
 the Vitest projects, a `defineConfig(() => ...)`) cannot be read, but the files it loads are still
-written in it as text: each relative path (`"./packages/kit/setup.ts"`) in a config a plugin
-recognizes, or in a file it imports directly, that points to a project file counts as test code
-the tool loads. Only there: in the rest of the code, a string that looks like a path does not
-prove a use.
+written in it as text: each relative path (`"./packages/kit/setup.ts"`), or path inside a package
+of the repository (`"@app/kit/setup.ts"`), in a config a plugin recognizes, or in a file it
+imports directly, that points to a project file counts as test code the tool loads; a path inside
+a package also counts as a use of the package. Only there: in the rest of the code, a string that
+looks like a path does not prove a use.
 
 ## Mocha
 

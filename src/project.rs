@@ -475,6 +475,7 @@ fn config_paths(
     files: &mut BTreeMap<FileId, File>,
     configs: &[(usize, FileId)],
     resolver: &Resolver,
+    workspace_file: &dyn Fn(&str) -> Option<(String, FileId)>,
     root: &Path,
     dirs: &[String],
     paths: &BTreeMap<PathBuf, FileId>,
@@ -495,24 +496,32 @@ fn config_paths(
         let file = &files[&id];
         // From the file's folder, then from the package's root, as the tools resolve them.
         let package = root.join(&dirs[index]).join("package.json");
-        let found: Vec<(FileId, u32)> = file
+        let found: Vec<(String, FileId, u32)> = file
             .facts
             .path_strings
             .iter()
             // An import's specifier is an edge already, with what it uses.
             .filter(|(path, _)| !file.facts.require_lines.contains_key(path))
             .filter_map(|(path, line)| {
+                if let Some((_, target)) = workspace_file(path) {
+                    return Some((path.clone(), target, *line));
+                }
                 let target = [root.join(&id), package.clone()].iter().find_map(|from| {
                     match resolver.resolve(from, path) {
                         Target::File(target) => paths.get(&target).cloned(),
                         _ => None,
                     }
                 })?;
-                Some((target, *line))
+                Some((path.clone(), target, *line))
             })
             .collect();
         let file = files.get_mut(&id).expect("a config is a project file");
-        for (target, line) in found {
+        for (path, target, line) in found {
+            // A file named through its package uses the package.
+            if !path.starts_with('.') {
+                let package = crate::resolve::package_name(&path);
+                file.packages.insert(package.to_string());
+            }
             named.insert(target.clone());
             if file.edge_lines.contains_key(&target) {
                 continue;
@@ -1235,7 +1244,13 @@ impl Project {
         }
         // Like the setup files a config names statically, they are test code the tool loads.
         test_files.extend(config_paths(
-            &mut files, &configs, &resolver, &root, &dirs, &paths,
+            &mut files,
+            &configs,
+            &resolver,
+            &workspace_file,
+            &root,
+            &dirs,
+            &paths,
         ));
         let nested_declared = nested_manifests(&root, &dirs, &walked);
         let unused_catalog = crate::catalog::unused(&root, &dirs);
@@ -1858,6 +1873,28 @@ mod tests {
         assert_eq!(edges, ["transport.js"]);
         assert_eq!(file.edge_lines["transport.js"], 2);
         assert_eq!(file.packages, BTreeSet::from(["pino".into()]));
+    }
+
+    #[test]
+    fn a_config_names_a_file_through_the_package_of_the_repository_it_is_in() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{ "workspaces": ["packages/*"], "devDependencies": { "vitest": "3", "@x/kit": "*" } }"#,
+            ),
+            ("packages/kit/package.json", r#"{ "name": "@x/kit" }"#),
+            ("packages/kit/setup.ts", ""),
+            (
+                "vitest.config.ts",
+                r#"export default () => ({ test: { setupFiles: ["@x/kit/setup.ts"] } });"#,
+            ),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let config = &project.files["vitest.config.ts"];
+        let edges: Vec<&str> = config.edges.iter().map(|e| e.target.as_str()).collect();
+        assert_eq!(edges, ["packages/kit/setup.ts"]);
+        assert_eq!(config.packages, BTreeSet::from(["@x/kit".into()]));
+        assert!(project.test_files.contains("packages/kit/setup.ts"));
     }
 
     #[test]

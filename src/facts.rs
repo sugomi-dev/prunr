@@ -288,7 +288,7 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
             }
             AstKind::StringLiteral(literal) => {
                 let value = literal.value.display().to_string();
-                if value.starts_with("./") || value.starts_with("../") {
+                if names_a_file(&value) {
                     analyzer.path_strings.push((value, literal.span.start));
                 }
             }
@@ -1663,6 +1663,20 @@ fn template_parts(template: &TemplateLiteral, parts: &mut Vec<Option<String>>) {
             parts.push(None);
         }
     }
+}
+
+/// Whether a string reads as the path of a source file: relative (`./setup.ts`), or inside a
+/// package (`@app/kit/setup.ts`).
+fn names_a_file(value: &str) -> bool {
+    let relative = value.starts_with("./") || value.starts_with("../");
+    let in_package = !value.starts_with(['.', '/'])
+        && value.contains('/')
+        && !value.contains(char::is_whitespace)
+        && std::path::Path::new(value)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| crate::project::source_extensions().contains(&extension));
+    relative || in_package
 }
 
 #[cfg(test)]

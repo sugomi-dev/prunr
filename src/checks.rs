@@ -256,7 +256,12 @@ pub fn check_with(
     let all: BTreeSet<FileId> = live.union(&tested).cloned().collect();
     let mut findings = Vec::new();
     for (file, facts) in project.files.iter().map(|(id, file)| (id, &file.facts)) {
-        if !live.contains(file) && !tests.contains(file) && facts.ignore_file.is_none() {
+        let supports_tests = tested.contains(file) && project.test_support.contains(file);
+        if !live.contains(file)
+            && !tests.contains(file)
+            && !supports_tests
+            && facts.ignore_file.is_none()
+        {
             findings.push(Finding::UnusedFile {
                 file: file.clone(),
                 test_only: tested.contains(file),
@@ -530,7 +535,16 @@ fn unused_exports(
             .collect()
     };
     let (live_properties, test_properties) = (properties(live), properties(tested));
-    for id in live {
+    // Test support files only tests reach are checked against what tests use.
+    let support: BTreeSet<&FileId> = tested
+        .difference(live)
+        .filter(|id| project.test_support.contains(*id))
+        .collect();
+    for id in live.iter().chain(support.iter().copied()) {
+        let (uses, read_properties) = match live.contains(id) {
+            true => (&live_uses, &live_properties),
+            false => (&test_uses, &test_properties),
+        };
         let file = &project.files[id];
         let facts = &file.facts;
         let used_by = |uses: &Uses, path: &[String]| {
@@ -569,14 +583,14 @@ fn unused_exports(
         for export in &facts.exports {
             let internal = export.used_internally && !project.report_used_in_file;
             let registered = file.registered.contains(&export.path);
-            let alive = entry || internal || registered || used_by(&live_uses, &export.path);
+            let alive = entry || internal || registered || used_by(uses, &export.path);
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);
                 // An export the module's namespace keeps alive, and nothing names.
                 let by_namespace = !(entry || internal || registered)
                     && export.path.len() == 1
-                    && !named_by(&live_uses, &export.path);
+                    && !named_by(uses, &export.path);
                 if by_namespace && ignore.is_none() && facts.ignore_file.is_none() {
                     findings.push(Finding::NamespaceExport {
                         file: id.clone(),
@@ -640,7 +654,7 @@ fn unused_exports(
                 continue;
             }
             let ignore = facts.ignores.get(member);
-            if live_properties.contains(name) {
+            if read_properties.contains(name) {
                 if let Some(Ignore::NextLine(line)) = ignore {
                     findings.push(unused_ignore(*line));
                 }

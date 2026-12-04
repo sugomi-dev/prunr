@@ -1,0 +1,6 @@
+{
+  "name": "config-package-paths",
+  "private": true,
+  "scripts": { "test": "vitest run" },
+  "devDependencies": { "@app/kit": "workspace:*", "vitest": "^3.0.0" }
+}

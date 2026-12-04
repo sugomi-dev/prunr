@@ -24,6 +24,9 @@ arquivo comum também usa, não. Vale na raiz e dentro de `workspaces`.
   nenhuma configuração lida nomeia outro. A configuração do projeto montava o `coverage` numa
   função, que o prunr não executa.
 - **`proxy.ts`:** o nome do `middleware` desde o Next.js 16 é entrada de produção.
+- **Caminho dentro de um pacote numa config:** o que o [item 21](21-paths-in-runtime-configs.md)
+  lê numa config montada por função passa a incluir o caminho escrito pelo nome de um pacote do
+  repositório (`"@app/kit/setup.ts"`), que também conta como uso do pacote.
 - **`concurrently` e `nodemon --exec`:** os argumentos com espaços são comandos, lidos como o
   resto do script (`nodemon --exec "redocly bundle && serve docs"` usa o `serve`).
 

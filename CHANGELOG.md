@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/sugomi-dev/prunr/compare/v0.9.0...v0.10.0) (2026-12-04)
+
+
+### Features
+
+* a path inside a package of the repository in a config is an edge ([#116](https://github.com/sugomi-dev/prunr/issues/116)) ([8f68bd8](https://github.com/sugomi-dev/prunr/commit/8f68bd8d62c1d23e64942c1492742fffb8426ba2))
+* testSupport, vitest --coverage, Next.js proxy and nested commands ([#114](https://github.com/sugomi-dev/prunr/issues/114)) ([4bfe5ea](https://github.com/sugomi-dev/prunr/commit/4bfe5ea63a3d69c329603efeb79d6a6694a964b4))
+
 ## [0.9.0](https://github.com/sugomi-dev/prunr/compare/v0.8.0...v0.9.0) (2026-12-03)
 
 

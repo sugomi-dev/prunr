@@ -412,6 +412,19 @@ fn the_paths_written_in_a_config_built_at_runtime_are_edges() {
 }
 
 #[test]
+fn a_file_a_config_names_through_its_package_is_an_edge_and_uses_the_package() {
+    let run = check("config-package-paths");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           packages/kit/orphan.ts\n\
+         unused-file           vitest.suites.ts (only tests use it)\n\
+         \n\
+         errors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn a_plugin_can_be_turned_off_or_on_in_the_config() {
     let run = check("toggle-plugins");
     assert_eq!(run.code, 1);

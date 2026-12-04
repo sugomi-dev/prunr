@@ -19,7 +19,8 @@ key of `package.json`, `vitest.config.*` or `vite.config.*`):
 - **Packages named as text** (`preset`, `testEnvironment`, `transform`, `reporters`,
   `snapshotSerializers`, `watchPlugins`; in Vitest, `test.environment`, `test.reporters` and
   `test.coverage.provider`) count as a test use: they are not `unused-dependency` and, if they
-  are in `dependencies`, they are `misplaced-dependency`.
+  are in `dependencies`, they are `misplaced-dependency`. A script that runs `vitest --coverage`
+  uses `@vitest/coverage-v8`, the default provider, when no config read names another.
 
 - **Names Jest resolves on its own:** the `moduleNameMapper` (`"^@/(.*)$": "<rootDir>/src/$1"`,
   `"\\.css$": "identity-obj-proxy"`) and the files of the `__mocks__` folders, whose name becomes
@@ -121,8 +122,8 @@ With `react` declared, `react` counts as used in production: JSX turns into impo
 
 With `next` declared, routes are production entries by convention, without listing them in
 `prunr.json`: `pages/**`, the app router files (`page`, `layout`, `route`, `loading`, `error`,
-`not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware`, `instrumentation` and
-`next.config`, also inside `src/`.
+`not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware` (`proxy` since
+Next.js 16), `instrumentation` and `next.config`, also inside `src/`.
 
 The exports of an entry are its interface, so what Next.js reads (`default`,
 `getServerSideProps`, `metadata`, `generateStaticParams`, `GET`...) is never reported. `react` and
@@ -599,7 +600,7 @@ A wrapper runs the command after its options, and that command is read like the 
 script: `cross-env A=1 node x.js`, `env -u DEBUG node x.js`, `dotenv -e .env node x.js` (with or
 without `--`), `env-cmd -f .env node x.js` and `retry -n 3 -- node x.js` (`retry-cli`). The
 arguments with spaces of `start-server-and-test` (and `server-test`, `start-test`), of
-`env-cmd --use-shell` and of `glob -c` are commands too:
+`env-cmd --use-shell`, of `glob -c`, of `concurrently` and of `nodemon --exec` are commands too:
 `start-server-and-test 'node server.js' 3000 'jest'` runs `server.js` and uses `jest`.
 
 ## Task runners and package managers

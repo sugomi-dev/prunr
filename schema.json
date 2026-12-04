@@ -36,6 +36,14 @@
       },
       "default": []
     },
+    "testSupport": {
+      "description": "Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to\nproduction code. What tests use is not reported, unlike production code only tests use;\nwhat no test uses either still is.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
     "rules": {
       "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported.",
       "type": "object",
@@ -178,6 +186,14 @@
         },
         "ignore": {
           "description": "Its files whose findings are never reported.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "testSupport": {
+          "description": "Its test code that is not an entry: what tests use is not reported.",
           "type": "array",
           "items": {
             "type": "string"

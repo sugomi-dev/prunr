@@ -1,0 +1,4 @@
+{
+  "entries": { "production": ["src/index.js"], "test": ["test/**"] },
+  "testSupport": ["src/**/*.in-memory.js"]
+}

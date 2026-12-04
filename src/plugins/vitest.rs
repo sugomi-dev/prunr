@@ -42,6 +42,15 @@ impl Plugin for Vitest {
                 configure(context.root, &folder(&name), &config, contribution);
             }
         }
+        // `--coverage` measures with the provider the config names, and V8 when it names none.
+        let measured = context
+            .arguments("vitest")
+            .iter()
+            .any(|arguments| arguments.iter().any(|word| word == "--coverage"));
+        let provider = |package: &String| package.starts_with("@vitest/coverage-");
+        if measured && !contribution.packages.iter().any(provider) {
+            contribution.reference("@vitest/coverage-v8");
+        }
     }
 }
 
@@ -279,5 +288,26 @@ mod tests {
         )]);
         let found = setup(dir.path(), &declared(&["vitest"]), &json!({}));
         assert_eq!(found.packages, declared(&["jsdom"]));
+    }
+
+    #[test]
+    fn coverage_from_the_command_line_measures_with_v8_unless_the_config_names_a_provider() {
+        let scripts = json!({ "scripts": { "test:ci": "vitest run --coverage" } });
+        let dir = project(&[]);
+        let found = setup(dir.path(), &declared(&["vitest"]), &scripts);
+        assert_eq!(found.packages, declared(&["@vitest/coverage-v8"]));
+        let dir = project(&[(
+            "vitest.config.js",
+            r#"export default { test: { coverage: { provider: "istanbul" } } };"#,
+        )]);
+        let found = setup(dir.path(), &declared(&["vitest"]), &scripts);
+        assert_eq!(found.packages, declared(&["@vitest/coverage-istanbul"]));
+        let dir = project(&[]);
+        let found = setup(
+            dir.path(),
+            &declared(&["vitest"]),
+            &json!({ "scripts": { "test": "vitest run" } }),
+        );
+        assert!(found.packages.is_empty());
     }
 }

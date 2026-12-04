@@ -237,13 +237,16 @@ fn wrapped<'w, 's>(first: &str, rest: &'w [&'s str]) -> Option<&'w [&'s str]> {
 
 /// Binaries that run each of their arguments that is a whole command, with spaces:
 /// `start-server-and-test 'node server.js' 3000 'jest'`, `env-cmd --use-shell "a && b"`,
-/// `glob -c "node x.js" "*.json"`.
+/// `glob -c "node x.js" "*.json"`, `concurrently "tsc -w" "jest --watch"`,
+/// `nodemon --exec "tsc && node dist/a.js"`.
 const SPAWNERS: &[&str] = &[
     "start-server-and-test",
     "server-test",
     "start-test",
     "env-cmd",
     "glob",
+    "concurrently",
+    "nodemon",
 ];
 
 /// The commands the arguments of a spawner in `words` are.
@@ -736,6 +739,14 @@ mod tests {
             [run(None, &[], &["x.ts"])]
         );
         assert_eq!(binaries("server-test start 3000 test"), ["server-test"]);
+        assert_eq!(
+            used("nodemon --watch docs --exec \"pnpm run bundle && eslint docs\""),
+            ["eslint", "nodemon"]
+        );
+        assert_eq!(
+            used("concurrently --names api,web \"tsc -w\" 'eslint .'"),
+            ["eslint", "typescript"]
+        );
     }
 
     #[test]

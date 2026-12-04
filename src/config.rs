@@ -34,6 +34,11 @@ pub struct Config {
     /// files). They are still part of the graph: what they use stays used.
     #[serde(default)]
     pub ignore: Vec<String>,
+    /// Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to
+    /// production code. What tests use is not reported, unlike production code only tests use;
+    /// what no test uses either still is.
+    #[serde(default, rename = "testSupport")]
+    pub test_support: Vec<String>,
     /// The severity of each kind of finding (`unused-export`, `circular-import`...): `error`
     /// fails the check, `warn` is reported without failing it, and `off` is not reported.
     #[serde(default)]
@@ -68,6 +73,9 @@ pub struct Workspace {
     /// Its files whose findings are never reported.
     #[serde(default)]
     pub ignore: Vec<String>,
+    /// Its test code that is not an entry: what tests use is not reported.
+    #[serde(default, rename = "testSupport")]
+    pub test_support: Vec<String>,
     #[serde(default)]
     pub dependencies: Dependencies,
 }
@@ -208,6 +216,11 @@ impl Config {
     /// The files whose findings are not reported, the workspaces' included.
     pub fn ignored_files(&self) -> Vec<String> {
         self.patterns(&self.ignore, |w| &w.ignore)
+    }
+
+    /// The test support files, the workspaces' included.
+    pub fn test_support_files(&self) -> Vec<String> {
+        self.patterns(&self.test_support, |w| &w.test_support)
     }
 
     /// Reads and validates `prunr.json` at `root`.
@@ -371,8 +384,8 @@ mod tests {
     #[test]
     fn the_paths_of_a_workspace_are_under_its_folder() {
         let dir = project(
-            r#"{ "entries": { "production": ["main.js"], "test": ["t/**"] }, "ignore": ["gen/**"],
-                 "workspaces": { "packages/a/": { "entries": { "production": ["./cli.js"], "test": ["test/**"] }, "ignore": ["x.js"] }, "packages/b": {} } }"#,
+            r#"{ "entries": { "production": ["main.js"], "test": ["t/**"] }, "ignore": ["gen/**"], "testSupport": ["**/mocks/**"],
+                 "workspaces": { "packages/a/": { "entries": { "production": ["./cli.js"], "test": ["test/**"] }, "ignore": ["x.js"], "testSupport": ["src/**/*.fake.js"] }, "packages/b": {} } }"#,
         );
         let config = Config::load(dir.path()).unwrap();
         assert_eq!(
@@ -381,6 +394,10 @@ mod tests {
         );
         assert_eq!(config.test_entries(), ["t/**", "packages/a/test/**"]);
         assert_eq!(config.ignored_files(), ["gen/**", "packages/a/x.js"]);
+        assert_eq!(
+            config.test_support_files(),
+            ["**/mocks/**", "packages/a/src/**/*.fake.js"]
+        );
         assert!(
             config.workspaces["packages/b"]
                 .dependencies

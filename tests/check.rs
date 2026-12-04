@@ -273,6 +273,21 @@ fn a_negated_pattern_leaves_files_out_of_the_entries_or_the_ignored_files() {
 }
 
 #[test]
+fn test_support_code_is_reported_only_when_no_test_uses_it() {
+    let run = check("test-support");
+    assert_eq!(run.code, 1);
+    assert_eq!(
+        run.stdout,
+        "unused-file           src/helper.js (only tests use it)\n\
+         unused-file           src/orphan.in-memory.js\n\
+         unused-file           src/shared.js (only tests use it)\n\
+         unused-export         src/user.in-memory.js: stale\n\
+         unused-export         src/user.js: resetForTests (only tests use it)\n\
+         \nerrors: 5, warnings: 0\n"
+    );
+}
+
+#[test]
 fn a_plugin_reads_the_config_files_and_entries_its_options_name() {
     let run = check("plugin-options");
     assert_eq!((run.code, run.stdout.as_str()), (0, "No findings.\n"));

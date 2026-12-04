@@ -55,6 +55,7 @@ A numeração é a da priorização original e não muda quando um item termina.
 - [x] 47. [Depois da paridade: corpus, editor e adoção](47-after-parity.md)
 - [x] 48. [`--strict` e os plugins do Knip](48-strict-and-knip-plugins.md)
 - [x] 49. [O que a comparação com o Knip ainda listava](49-after-knip-parity.md)
+- [x] 50. [Código de apoio a teste](50-test-support.md)
 
 ## Fase 1: credibilidade (concluída)
 

@@ -500,6 +500,7 @@ fn graph(
         }
     }
     project.report_used_in_file = config.exports.report_used_in_file;
+    project.test_support = project.matching(&config.test_support_files())?;
     let mut production = project.entries(&config.production_entries())?;
     production.extend(project.production_files.iter().cloned());
     let mut tests = project.entries(&config.test_entries())?;

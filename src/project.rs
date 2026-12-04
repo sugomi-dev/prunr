@@ -39,6 +39,8 @@ pub struct Project {
     pub unused_catalog: Vec<crate::catalog::Entry>,
     /// Whether an export only its own file uses is reported (`exports.reportUsedInFile`).
     pub report_used_in_file: bool,
+    /// Test code that is not an entry (`testSupport`): what tests use is not reported.
+    pub test_support: BTreeSet<FileId>,
 }
 
 /// One package of the repository and what it declares and uses outside its files.
@@ -1241,6 +1243,7 @@ impl Project {
         root_entries.extend(package_bins(&resolver, &root, "", &manifests[0], &paths));
         Ok(Self {
             report_used_in_file: false,
+            test_support: BTreeSet::new(),
             unused_catalog,
             vendored: vendored(&tracked),
             nested_declared,

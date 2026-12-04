@@ -18,8 +18,14 @@ pub struct Next;
 const APP_FILES: &str = "page,layout,route,loading,error,global-error,not-found,template,\
 default,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest";
 
-/// The files at the root of the project (or of `src/`) Next.js loads by name.
-const ROOT_FILES: &[&str] = &["middleware", "instrumentation", "instrumentation-client"];
+/// The files at the root of the project (or of `src/`) Next.js loads by name. `proxy` is
+/// `middleware`'s name since Next.js 16.
+const ROOT_FILES: &[&str] = &[
+    "middleware",
+    "proxy",
+    "instrumentation",
+    "instrumentation-client",
+];
 
 /// The options of `@next/mdx` that name plugins.
 const MDX_PLUGINS: &[&str] = &["remarkPlugins", "rehypePlugins", "recmaPlugins"];
@@ -88,6 +94,8 @@ mod tests {
             "pages/**",
             "src/pages/**",
             "middleware.*",
+            "proxy.*",
+            "src/proxy.*",
             "src/instrumentation.*",
             "next.config.*",
         ] {

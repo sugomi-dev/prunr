@@ -254,16 +254,21 @@ pub fn check_with(
     let live = reachable(project, production);
     let tested = reachable(project, tests);
     let all: BTreeSet<FileId> = live.union(&tested).cloned().collect();
+    let support = test_support(project, &live, &tested, tests);
     let mut findings = Vec::new();
     for (file, facts) in project.files.iter().map(|(id, file)| (id, &file.facts)) {
-        if !live.contains(file) && !tests.contains(file) && facts.ignore_file.is_none() {
+        if !live.contains(file)
+            && !tests.contains(file)
+            && !support.contains(file)
+            && facts.ignore_file.is_none()
+        {
             findings.push(Finding::UnusedFile {
                 file: file.clone(),
                 test_only: tested.contains(file),
             });
         }
     }
-    unused_exports(project, production, &live, &tested, &mut findings);
+    unused_exports(project, production, &live, &tested, &support, &mut findings);
     dependencies(project, &live, &tested, strict, &mut findings);
     for id in &live {
         let workspace = &project.workspaces[project.workspace_of(id)];
@@ -511,13 +516,55 @@ fn forward(used: &Use, kind: &ReexportKind, shadowed: &BTreeSet<&str>) -> Option
     })
 }
 
-/// Exports of live files that no live file uses. A production entry's exports are its interface
-/// to whoever runs it, so they are not checked.
+/// The test support files only tests reach: those `testSupport` names, and those whose users,
+/// other than the test files, are all test support (a helper of a mock).
+fn test_support(
+    project: &Project,
+    live: &BTreeSet<FileId>,
+    tested: &BTreeSet<FileId>,
+    tests: &BTreeSet<FileId>,
+) -> BTreeSet<FileId> {
+    let mut users: BTreeMap<&FileId, BTreeSet<&FileId>> = BTreeMap::new();
+    for (id, file) in &project.files {
+        for edge in &file.edges {
+            users.entry(&edge.target).or_default().insert(id);
+        }
+    }
+    let candidates: Vec<&FileId> = tested
+        .difference(live)
+        .filter(|id| !tests.contains(*id))
+        .collect();
+    let mut support: BTreeSet<FileId> = candidates
+        .iter()
+        .filter(|id| project.test_support.contains(**id))
+        .map(|id| (*id).clone())
+        .collect();
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for id in &candidates {
+            let mut others = users[*id].iter().filter(|user| !tests.contains(**user));
+            let first = others.next();
+            if !support.contains(*id)
+                && first.is_some_and(|user| support.contains(*user))
+                && others.all(|user| support.contains(*user))
+            {
+                support.insert((*id).clone());
+                grown = true;
+            }
+        }
+    }
+    support
+}
+
+/// Exports of live files that no live file uses, and of test support files that no test uses. A
+/// production entry's exports are its interface to whoever runs it, so they are not checked.
 fn unused_exports(
     project: &Project,
     production: &BTreeSet<FileId>,
     live: &BTreeSet<FileId>,
     tested: &BTreeSet<FileId>,
+    support: &BTreeSet<FileId>,
     findings: &mut Vec<Finding>,
 ) {
     let live_uses = uses(project, live, production);
@@ -530,7 +577,12 @@ fn unused_exports(
             .collect()
     };
     let (live_properties, test_properties) = (properties(live), properties(tested));
-    for id in live {
+    // Test support files are checked against what tests use.
+    for id in live.iter().chain(support) {
+        let (uses, read_properties) = match live.contains(id) {
+            true => (&live_uses, &live_properties),
+            false => (&test_uses, &test_properties),
+        };
         let file = &project.files[id];
         let facts = &file.facts;
         let used_by = |uses: &Uses, path: &[String]| {
@@ -569,14 +621,14 @@ fn unused_exports(
         for export in &facts.exports {
             let internal = export.used_internally && !project.report_used_in_file;
             let registered = file.registered.contains(&export.path);
-            let alive = entry || internal || registered || used_by(&live_uses, &export.path);
+            let alive = entry || internal || registered || used_by(uses, &export.path);
             let ignore = facts.ignores.get(&export.path);
             if alive {
                 alive_exports.insert(&export.path);
                 // An export the module's namespace keeps alive, and nothing names.
                 let by_namespace = !(entry || internal || registered)
                     && export.path.len() == 1
-                    && !named_by(&live_uses, &export.path);
+                    && !named_by(uses, &export.path);
                 if by_namespace && ignore.is_none() && facts.ignore_file.is_none() {
                     findings.push(Finding::NamespaceExport {
                         file: id.clone(),
@@ -640,7 +692,7 @@ fn unused_exports(
                 continue;
             }
             let ignore = facts.ignores.get(member);
-            if live_properties.contains(name) {
+            if read_properties.contains(name) {
                 if let Some(Ignore::NextLine(line)) = ignore {
                     findings.push(unused_ignore(*line));
                 }

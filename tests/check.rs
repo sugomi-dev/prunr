@@ -280,9 +280,10 @@ fn test_support_code_is_reported_only_when_no_test_uses_it() {
         run.stdout,
         "unused-file           src/helper.js (only tests use it)\n\
          unused-file           src/orphan.in-memory.js\n\
+         unused-file           src/shared.js (only tests use it)\n\
          unused-export         src/user.in-memory.js: stale\n\
          unused-export         src/user.js: resetForTests (only tests use it)\n\
-         \nerrors: 4, warnings: 0\n"
+         \nerrors: 5, warnings: 0\n"
     );
 }
 

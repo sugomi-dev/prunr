@@ -1,1 +1,2 @@
-module.exports = { help() {} };
+const { share } = require("./shared");
+module.exports = { help() { return share(); } };

@@ -254,12 +254,12 @@ pub fn check_with(
     let live = reachable(project, production);
     let tested = reachable(project, tests);
     let all: BTreeSet<FileId> = live.union(&tested).cloned().collect();
+    let support = test_support(project, &live, &tested, tests);
     let mut findings = Vec::new();
     for (file, facts) in project.files.iter().map(|(id, file)| (id, &file.facts)) {
-        let supports_tests = tested.contains(file) && project.test_support.contains(file);
         if !live.contains(file)
             && !tests.contains(file)
-            && !supports_tests
+            && !support.contains(file)
             && facts.ignore_file.is_none()
         {
             findings.push(Finding::UnusedFile {
@@ -268,7 +268,7 @@ pub fn check_with(
             });
         }
     }
-    unused_exports(project, production, &live, &tested, &mut findings);
+    unused_exports(project, production, &live, &tested, &support, &mut findings);
     dependencies(project, &live, &tested, strict, &mut findings);
     for id in &live {
         let workspace = &project.workspaces[project.workspace_of(id)];
@@ -516,13 +516,55 @@ fn forward(used: &Use, kind: &ReexportKind, shadowed: &BTreeSet<&str>) -> Option
     })
 }
 
-/// Exports of live files that no live file uses. A production entry's exports are its interface
-/// to whoever runs it, so they are not checked.
+/// The test support files only tests reach: those `testSupport` names, and those whose users,
+/// other than the test files, are all test support (a helper of a mock).
+fn test_support(
+    project: &Project,
+    live: &BTreeSet<FileId>,
+    tested: &BTreeSet<FileId>,
+    tests: &BTreeSet<FileId>,
+) -> BTreeSet<FileId> {
+    let mut users: BTreeMap<&FileId, BTreeSet<&FileId>> = BTreeMap::new();
+    for (id, file) in &project.files {
+        for edge in &file.edges {
+            users.entry(&edge.target).or_default().insert(id);
+        }
+    }
+    let candidates: Vec<&FileId> = tested
+        .difference(live)
+        .filter(|id| !tests.contains(*id))
+        .collect();
+    let mut support: BTreeSet<FileId> = candidates
+        .iter()
+        .filter(|id| project.test_support.contains(**id))
+        .map(|id| (*id).clone())
+        .collect();
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for id in &candidates {
+            let mut others = users[*id].iter().filter(|user| !tests.contains(**user));
+            let first = others.next();
+            if !support.contains(*id)
+                && first.is_some_and(|user| support.contains(*user))
+                && others.all(|user| support.contains(*user))
+            {
+                support.insert((*id).clone());
+                grown = true;
+            }
+        }
+    }
+    support
+}
+
+/// Exports of live files that no live file uses, and of test support files that no test uses. A
+/// production entry's exports are its interface to whoever runs it, so they are not checked.
 fn unused_exports(
     project: &Project,
     production: &BTreeSet<FileId>,
     live: &BTreeSet<FileId>,
     tested: &BTreeSet<FileId>,
+    support: &BTreeSet<FileId>,
     findings: &mut Vec<Finding>,
 ) {
     let live_uses = uses(project, live, production);
@@ -535,12 +577,8 @@ fn unused_exports(
             .collect()
     };
     let (live_properties, test_properties) = (properties(live), properties(tested));
-    // Test support files only tests reach are checked against what tests use.
-    let support: BTreeSet<&FileId> = tested
-        .difference(live)
-        .filter(|id| project.test_support.contains(*id))
-        .collect();
-    for id in live.iter().chain(support.iter().copied()) {
+    // Test support files are checked against what tests use.
+    for id in live.iter().chain(support) {
         let (uses, read_properties) = match live.contains(id) {
             true => (&live_uses, &live_properties),
             false => (&test_uses, &test_properties),

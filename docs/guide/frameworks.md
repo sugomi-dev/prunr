@@ -19,7 +19,8 @@ chave `jest` do `package.json`, `vitest.config.*` ou `vite.config.*`):
 - **Pacotes citados como texto** (`preset`, `testEnvironment`, `transform`, `reporters`,
   `snapshotSerializers`, `watchPlugins`; no Vitest, `test.environment`, `test.reporters` e
   `test.coverage.provider`) contam como uso de teste: não são `unused-dependency` e, se estiverem
-  em `dependencies`, são `misplaced-dependency`.
+  em `dependencies`, são `misplaced-dependency`. Um script que roda `vitest --coverage` usa o
+  `@vitest/coverage-v8`, o provider padrão, quando nenhuma configuração lida nomeia outro.
 
 - **Nomes que o Jest resolve sozinho:** o `moduleNameMapper` (`"^@/(.*)$": "<rootDir>/src/$1"`,
   `"\\.css$": "identity-obj-proxy"`) e os arquivos das pastas `__mocks__`, cujo nome vira o do
@@ -125,8 +126,8 @@ Com `react` declarado, o `react` conta como usado em produção: o JSX vira impo
 
 Com `next` declarado, as rotas são entradas de produção por convenção, sem listá-las no
 `prunr.json`: `pages/**`, os arquivos do app router (`page`, `layout`, `route`, `loading`,
-`error`, `not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware`,
-`instrumentation` e `next.config`, também dentro de `src/`.
+`error`, `not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware` (`proxy`
+desde o Next.js 16), `instrumentation` e `next.config`, também dentro de `src/`.
 
 Os exports de uma entrada são a interface dela, então o que o Next.js lê (`default`,
 `getServerSideProps`, `metadata`, `generateStaticParams`, `GET`...) nunca é reportado. `react` e
@@ -609,9 +610,9 @@ JavaScript é arquivo da ferramenta):
 Um wrapper roda o comando que vem depois das suas opções, e esse comando é lido como o resto do
 script: `cross-env A=1 node x.js`, `env -u DEBUG node x.js`, `dotenv -e .env node x.js` (com ou
 sem `--`), `env-cmd -f .env node x.js` e `retry -n 3 -- node x.js` (`retry-cli`). Os argumentos
-com espaços do `start-server-and-test` (e `server-test`, `start-test`), do `env-cmd --use-shell` e
-do `glob -c` também são comandos: `start-server-and-test 'node server.js' 3000 'jest'` roda o
-`server.js` e usa o `jest`.
+com espaços do `start-server-and-test` (e `server-test`, `start-test`), do `env-cmd --use-shell`,
+do `glob -c`, do `concurrently` e do `nodemon --exec` também são comandos:
+`start-server-and-test 'node server.js' 3000 'jest'` roda o `server.js` e usa o `jest`.
 
 ## Executores de tarefas e gerenciadores de pacotes
 
